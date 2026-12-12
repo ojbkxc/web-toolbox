@@ -158,6 +158,38 @@ ok(big && Buffer.byteLength(big.response, "utf8") === 204800, "截断后字节�
   ok(hv.entries.some((e) => e.path === "/q99"), "最新一条(q99)永远保留");
   ok(!hv.entries.some((e) => e.path === "/q0"), "最旧(q0)被裁");
 
+  // 6b) 多字节、转义和偏斜负载配额：真实写入要保留预算内最长的连续尾部。
+  {
+    await msg("stopRecording");
+    const history = Array.from({ length: 9 }, (_, i) => ({
+      path: "/history-" + i,
+      ts: new Date(i + 1).toISOString(),
+      response: i === 0 ? "small" : "中🚀\n\"".repeat(40),
+    }));
+    mem["toolbox.harvest"] = { v: 1, entries: history.slice() };
+    const quota = chrome.storage.local.QUOTA_BYTES;
+    chrome.storage.local.QUOTA_BYTES = 3000;
+    try {
+      await msg("startRecording", { tabId: 123 });
+      global.__respBodies.quotaUtf8 = "界🚀".repeat(125);
+      fire("Network.requestWillBeSent", { requestId: "quotaUtf8", timestamp: 11, request: { url: "https://app.test.com/quota-utf8", method: "GET", headers: {} } });
+      fire("Network.responseReceived", { requestId: "quotaUtf8", response: { status: 200, mimeType: "text/plain" } });
+      fire("Network.loadingFinished", { requestId: "quotaUtf8", timestamp: 11.1 });
+      await sleep(130);
+      const actual = harvest().entries;
+      const candidate = [...history, actual.at(-1)];
+      const storageBytes = (entries) => Buffer.byteLength("toolbox.harvest" + JSON.stringify({ v: 1, entries }));
+      let first = 0;
+      while (candidate.length - first > 1 && storageBytes(candidate.slice(first)) > 2250) first++;
+      ok(actual.at(-1)?.path === "/quota-utf8", "6b1 UTF-8 配额裁剪保留新条目");
+      ok(first > 0 && storageBytes(actual) <= 2250, "6b2 按 UTF-8 计算并计入存储信封/键");
+      ok(actual.map((e) => e.path).join() === candidate.slice(first).map((e) => e.path).join(),
+        "6b3 偏斜负载只丢必要的旧条目，保留最长连续尾部");
+    } finally {
+      chrome.storage.local.QUOTA_BYTES = quota;
+    }
+  }
+
   // 7) pauseRecording 语义(v1.0.53 消息协议盘点补测 —— 此前零覆盖):
   //    paused 时 handleRequestWillBeSent 直接 return(新请求不收),
   //    但 paused 前已发出的在途请求(已进 pending)的 loadingFinished 照常落库

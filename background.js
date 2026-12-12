@@ -505,17 +505,24 @@ function harvestBudgetBytes() {
 }
 
 function trimToFit(arr, budgetBytes) {
-  // 先按单条均重估起点再逐条微调: 3000 条大库逐条 stringify 是 O(n²) 字节拷贝,
-  // 一次估算把循环从"最多几千次全量序列化"降到"个位数"。
-  const total = JSON.stringify(arr).length;
-  if (total <= budgetBytes || arr.length <= 1) return arr;
-  const avg = Math.max(1, Math.ceil(total / arr.length));
-  let keep = Math.max(1, Math.min(arr.length, Math.floor(budgetBytes / avg) + 1));
-  let candidate = arr.slice(arr.length - keep);
-  while (candidate.length > 1 && JSON.stringify(candidate).length > budgetBytes) {
-    candidate = candidate.slice(1); // 头部最旧, 丢头部保尾部(最新一条永远保留)
+  if (arr.length <= 1) return arr;
+  // 从最新条目反向累计真实 UTF-8 字节，包含 storage key、信封、括号和逗号。
+  // 每条至多序列化一次；遇到首条放不下的旧数据就停，避免大包分布偏斜时反复复制并序列化整个数组。
+  let bytes = KEY_HARVEST.length + JSON.stringify(encodeHarvest([])).length;
+  let first = arr.length;
+  for (let i = arr.length - 1; i >= 0; i--) {
+    // 录制条目来自 Chrome 的结构化克隆和扩展自身，按数组 JSON 语义处理缺失值。
+    const json = JSON.stringify(arr[i]) ?? "null";
+    const itemBytes = /^[\x00-\x7f]*$/.test(json) ? json.length : utf8Len(json);
+    const next = bytes + itemBytes + (first < arr.length ? 1 : 0);
+    if (next > budgetBytes) {
+      if (first === arr.length) first = i; // 即使单条超预算也保留最新一条（既有语义）
+      break;
+    }
+    first = i;
+    bytes = next;
   }
-  return candidate;
+  return first === 0 ? arr : arr.slice(first);
 }
 
 // ---------- 写入合帧(deepseek-pp coalescing-mutation-queue 模式) ----------
@@ -590,15 +597,13 @@ function flushEntries(items) {
     });
     if (arr.length > MAX_ENTRIES) {
       const dropped = arr.length - MAX_ENTRIES;
-      while (arr.length > MAX_ENTRIES) arr.shift();
-      // 静默 shift 等于无声丢数据(与下面 trimToFit 丢条目时记 diag 的口径不一致):
+      arr.splice(0, dropped);
+      // 静默删除 等于无声丢数据(与下面 trimToFit 丢条目时记 diag 的口径不一致):
       // 溢出必须留痕, 否则用户导出后无从得知早期流量已被裁掉(v1.3.8 修 R4-a)。
       diag("warn", "harvest", `条目数超上限 ${MAX_ENTRIES}, 丢弃最旧 ${dropped} 条`);
     }
-    // trimToFit 首行对全库 stringify, 库达 V8 单串上限(~512MB)会 RangeError —— 按不变式
-    // (本函数每批裁到 ≤7.5MB)不可达, 但防御成本一屏: 不 catch 的话 rejection 沿
-    // harvestQueue 链传播无人接 → **链断, 后续所有录制写入永久哑掉**(比单批丢严重得多)。
-    // catch 后不裁硬写, 由下面的 storage catch 把 QUOTA 错误记进诊断。
+    // 旧版异常数据仍可能序列化失败；保护串行写入链，让后续正常批次可以继续。
+    // catch 后照常尝试写入，由下面的 storage catch 诊断真实失败。
     let trimmed = arr;
     try {
       trimmed = trimToFit(arr, harvestBudgetBytes());
