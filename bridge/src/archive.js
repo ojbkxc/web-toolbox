@@ -16,12 +16,16 @@ import fs from "node:fs";
 import path from "node:path";
 
 export class Archive {
-  constructor(dir, { keepDays = 0 } = {}) {
+  constructor(dir, { keepDays = 0, onError = () => {} } = {}) {
     this.dir = dir;
     this.enabled = false;
     this.stream = null;
     this.day = null;
     this.keepDays = keepDays;
+    this.onError = onError;
+    this.pendingClose = new Set();
+    this.lineCache = new Map();
+    this.statsInFlight = null;
   }
 
   async init() {
@@ -67,10 +71,20 @@ export class Archive {
   append(entries, { batchId } = {}) {
     if (!this.enabled || !Array.isArray(entries) || !entries.length) return 0;
     const day = new Date().toISOString().slice(0, 10);
-    if (day !== this.day) {
-      if (this.stream) { try { this.stream.end(); } catch { /* ignore */ } }
+    if (!this.stream || day !== this.day) {
+      this.stream?.end();
       this.day = day;
-      this.stream = fs.createWriteStream(this._fileFor(day), { flags: "a", mode: 0o600 });
+      const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_APPEND | (fs.constants.O_NOFOLLOW || 0);
+      const stream = fs.createWriteStream(this._fileFor(day), { flags, mode: 0o600 });
+      this.stream = stream;
+      stream.on("error", (err) => {
+        // open/write 错误异步发生，外层 try/catch 无法捕获。次批可以重建今日的流。
+        if (this.stream === stream) this.stream = null;
+        this.onError(err);
+      });
+      const closed = new Promise((resolve) => stream.once("close", resolve));
+      this.pendingClose.add(closed);
+      closed.then(() => this.pendingClose.delete(closed));
     }
     let n = 0;
     for (const e of entries) {
@@ -88,35 +102,68 @@ export class Archive {
    * 归档现状(只读聚合): 有没有在写、写了多少、最后一天是哪天。
    * 为什么需要: 开了 --archive-dir 却无从判断它是否在工作 —— 用户只能去翻目录。
    * 只读文件名与行数, 不解析内容(不做索引是本文件的既定设计)。
-   * @returns {{dir: string, enabled: boolean, files: number, bytes: number, lines: number, days: string[], latest: string|null}}
+   * @returns {Promise<{dir: string, enabled: boolean, files: number, bytes: number, lines: number, days: string[], latest: string|null}>}
    */
   stats() {
+    // 并发状态请求共享同一轮扫描；磁盘 I/O 不阻塞桥接事件循环。
+    if (!this.statsInFlight) {
+      this.statsInFlight = this._collectStats().finally(() => { this.statsInFlight = null; });
+    }
+    return this.statsInFlight;
+  }
+
+  async _collectStats() {
     const out = { dir: this.dir, enabled: this.enabled, files: 0, bytes: 0, lines: 0, days: [], latest: null };
-    let names = [];
-    try { names = fs.readdirSync(this.dir); } catch { return out; }
-    for (const name of names) {
-      const m = /^harvest-(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(name);
-      if (!m) continue;
+    let dirents;
+    try { dirents = await fs.promises.readdir(this.dir, { withFileTypes: true }); }
+    catch { this.lineCache.clear(); return out; }
+    const nextCache = new Map();
+    const buffer = Buffer.allocUnsafe(128 * 1024);
+    const fingerprint = ({ dev, ino, size, mtimeMs, ctimeMs }) => [dev, ino, size, mtimeMs, ctimeMs].join(":");
+    for (const dirent of dirents) {
+      const m = /^harvest-(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(dirent.name);
+      if (!m || !dirent.isFile()) continue;
       out.files++;
       out.days.push(m[1]);
+      const name = dirent.name;
+      const p = path.join(this.dir, name);
+      let file;
       try {
-        const p = path.join(this.dir, name);
-        out.bytes += fs.statSync(p).size;
-        // 行数 = 换行符数(不 JSON.parse 全文, 大文件也不心疼)
-        const text = fs.readFileSync(p, "utf8");
-        let n = 0; for (let i = 0; i < text.length; i++) if (text[i] === "\n") n++;
-        out.lines += n;
+        const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
+        file = await fs.promises.open(p, flags);
+        const stat = await file.stat();
+        if (!stat.isFile()) continue;
+        out.bytes += stat.size;
+        const key = fingerprint(stat);
+        const cached = this.lineCache.get(name);
+        if (cached?.key === key) {
+          out.lines += cached.lines;
+          nextCache.set(name, cached);
+          continue;
+        }
+        let lines = 0;
+        let pos = 0;
+        while (pos < stat.size) {
+          const { bytesRead } = await file.read(buffer, 0, Math.min(buffer.length, stat.size - pos), pos);
+          if (!bytesRead) break;
+          for (let i = 0; i < bytesRead; i++) if (buffer[i] === 10) lines++;
+          pos += bytesRead;
+        }
+        out.lines += lines;
+        if (pos === stat.size && fingerprint(await file.stat()) === key) nextCache.set(name, { key, lines });
       } catch { /* 读不了就只统计文件数 */ }
+      finally { if (file) await file.close().catch(() => {}); }
     }
+    this.lineCache = nextCache;
     out.days.sort();
     out.latest = out.days.length ? out.days[out.days.length - 1] : null;
     return out;
   }
 
-  close() {
-    if (this.stream) {
-      try { this.stream.end(); } catch { /* ignore */ }
-      this.stream = null;
-    }
+  async close() {
+    const stream = this.stream;
+    this.stream = null;
+    stream?.end();
+    await Promise.all(this.pendingClose);
   }
 }

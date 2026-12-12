@@ -12,6 +12,7 @@ import protocol from "../bridge-protocol.js";
 import { z as z0 } from "zod";
 import { Hub } from "./src/hub.js";
 import { Archive } from "./src/archive.js";
+import "./archive.fixture.mjs";
 import { parseArgs } from "./src/config.js";
 import { makeRegister, registerTools } from "./src/tools.js";
 
@@ -360,9 +361,7 @@ function extHello(extra = {}) {
   }
   const n = a.append([{ id: "e1", url: "https://a.test/x" }, { id: "e2", url: "https://a.test/y" }], { batchId: "b1" });
   ok("append 返回写入条数", n === 2, n);
-  a.close();
-  // createWriteStream 是异步落盘: close() 只发起 end(), 要等 finish 才保证文件已建
-  await new Promise((r) => setTimeout(r, 200));
+  await a.close(); // 等写入完成；无需猜测落盘耗时。
   const dirFiles = () => fs.readdirSync(path.join(dir, "nested")).filter((f) => f.startsWith("harvest-"));
   for (let i = 0; i < 20 && dirFiles().length === 0; i++) await sleep(100);
   const files = dirFiles();
@@ -466,13 +465,12 @@ function extHello(extra = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wt-arch-"));
   const a = new Archive(dir, { keepDays: 0 });
   await a.init();
-  const empty = a.stats();
+  const empty = await a.stats();
   ok("stats: 已启用", empty.enabled === true)
   ok("stats: 空目录 → 0/0/null", empty.files === 0 && empty.lines === 0 && empty.latest === null)
   a.append([{ id: "x1", method: "GET", url: "https://a.test/x" }, { id: "x2", method: "GET", url: "https://a.test/y" }]);
-  await new Promise((r) => setTimeout(r, 60));
-  a.close();
-  const filled = a.stats();
+  await a.close();
+  const filled = await a.stats();
   ok(`stats: 写 2 条 → 1 文件 2 行(实得 ${filled.files}/${filled.lines})`, filled.files === 1 && filled.lines === 2);
   ok("stats: bytes 与 latest 日期", filled.bytes > 0 && /^\d{4}-\d{2}-\d{2}$/.test(filled.latest))
   fs.rmSync(dir, { recursive: true, force: true });

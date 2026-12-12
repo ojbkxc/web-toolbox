@@ -7,6 +7,9 @@ const $ = (id) => document.getElementById(id);
 let recState = "idle";
 let entryCount = 0;
 let siteReady = true; // 当前 tab 域名已配置(默认 true: refresh 判定前不藏按钮, 防闪)
+let refreshEpoch = 0;
+let recInfoEpoch = 0;
+let harvestCorrupt = false;
 let currentHost = null; // 当前 tab 的 hostname(refresh 判定用, onAddSite 申请与判定同源)
 let cachedDomains = []; // refresh 拉的域名清单快照(onAddSite 同步读, 不 await 保手势)
 
@@ -44,15 +47,15 @@ function setState(st) {
 function syncExportButtons() {
   const has = entryCount > 0;
   const show = siteReady || has;
-  $("expCount").style.display = show ? "" : "none";
+  $("expCount").style.display = show || harvestCorrupt ? "" : "none";
   for (const id of ["btnExpJmx", "btnExpPy", "btnExpJsonl", "btnExpHar", "btnExpAll"]) {
     $(id).style.display = show ? "" : "none";
     if (!show) continue;
     $(id).disabled = !has;
   }
-  if (!show) return;
-  $("expCount").textContent = entryCount;
-  $("expCount").style.color = "";
+  if (!show && !harvestCorrupt) return;
+  $("expCount").textContent = harvestCorrupt ? "⚠ 录制数据损坏, 已隔离(开侧栏看详情)" : entryCount;
+  $("expCount").style.color = harvestCorrupt ? "#b06000" : "";
 }
 
 async function refreshSafe() {
@@ -62,71 +65,55 @@ async function refreshSafe() {
   // 下次用户手势(按钮点开/操作/推送)会再触发重拉, 状态自愈。
   try { await refresh(); } catch { /* 保持当前 UI 态, 下次触发重拉 */ }
 }
-async function refresh() {
-  let st = "idle";
-  let count = 0;
-  let corrupt = false;
-  let unmatched = [];
+async function recordingInfo() {
   try {
     const info = await chrome.runtime.sendMessage({ type: "getRecInfo" });
-    if (info) {
-      st = (info.recState === "recording" || info.recState === "paused") ? info.recState : "idle";
-      count = info.count || 0;
-      corrupt = !!info.harvestCorrupt;
-      unmatched = info.unmatched || [];
-    }
-  } catch {
-    const r = await chrome.storage.local.get(["toolbox.recording"]);
-    st = (r["toolbox.recording"] === "recording" || r["toolbox.recording"] === "paused") ? r["toolbox.recording"] : "idle";
-    // 直读兜底分支不走引擎, 自己 decode 一次以判损坏(主路径 getRecInfo 会带到)
-    const all = await chrome.storage.local.get(["toolbox.harvest"]);
-    const decoded = decodeHarvest(all["toolbox.harvest"]);
-    corrupt = decoded === null;
-    count = decoded === null ? 0 : decoded.length;
-  }
-  if (count !== entryCount) { entryCount = count; syncExportButtons(); }
-  setState(st);
-  // 损坏信封明示(与侧栏同语义): 数据存在但结构非法(已在引擎侧隔离备份)。
-  // 不明示的话 count=0 + 按钮禁用会被误读成"没录上", 用户重录覆盖就真丢数据了。
-  if (corrupt && siteReady) {
-    $("expCount").textContent = "⚠ 录制数据损坏, 已隔离(开侧栏看详情)";
-    $("expCount").style.color = "#b06000";
-  }
-  // 部分漏录提示(与侧栏同语义): 录到了一些但有请求被域名过滤 → popup 也提示
-  const uh = $("unmatchedHint");
-  if (uh) {
-    const showUh = count > 0 && unmatched.length > 0;
-    uh.style.display = showUh ? "" : "none";
-    if (showUh) uh.textContent = `⚠ ${unmatched.length} 个域被过滤: ${unmatched.join(", ")}。去 ⚙ 配置`;
-  }
-
+    if (info) return info;
+  } catch { /* 扩展消息不可用时直读 */ }
+  const r = await chrome.storage.local.get(["toolbox.recording", "toolbox.harvest"]);
+  const decoded = decodeHarvest(r["toolbox.harvest"]);
+  return { recState: r["toolbox.recording"], count: decoded?.length || 0, harvestCorrupt: decoded === null };
+}
+async function siteInfo() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const site = $("site");
-  let host = null;
-  if (tab && tab.url && /^https?:/i.test(tab.url)) {
-    host = new URL(tab.url).hostname;
+  const host = tab?.url && /^https?:/i.test(tab.url) ? new URL(tab.url).hostname : null;
+  if (!host) return { host: null, ready: true, domains: [] };
+  const domains = await getDomains();
+  const covered = hostCoveredBy(host, domains);
+  // 只有域名入列时才需要核验真实授权；未覆盖直接展示添加入口。
+  const granted = covered && (await Promise.all(domainToOrigins(host).map(containsOrigin))).some(Boolean);
+  return { host, ready: !!granted, domains };
+}
+async function refresh() {
+  const epoch = ++refreshEpoch;
+  const infoEpoch = recInfoEpoch;
+  const [info, site] = await Promise.all([recordingInfo(), siteInfo()]);
+  if (epoch !== refreshEpoch) return; // 较旧的异步刷新不能覆盖较新站点。
+  siteReady = site.ready;
+  currentHost = site.host;
+  cachedDomains = site.domains;
+  $("siteLabel").textContent = site.host ? "当前标签页:" : "当前标签页: 非 http(s) 页面";
+  const hostLabel = $("siteHost");
+  hostLabel.textContent = site.host || "";
+  hostLabel.hidden = !site.host;
+  $("siteReady").hidden = !site.host || !site.ready;
+  const addBtn = $("btnAddSite");
+  addBtn.hidden = !site.host || site.ready;
+  addBtn.setAttribute("aria-label", site.host ? `一键配置并授权当前域名 ${site.host}` : "添加此域名");
+
+  if (infoEpoch === recInfoEpoch) {
+    entryCount = info.count || 0;
+    harvestCorrupt = !!info.harvestCorrupt;
+    recState = (info.recState === "recording" || info.recState === "paused") ? info.recState : "idle";
+    const unmatched = info.unmatched || [];
+    const uh = $("unmatchedHint");
+    if (uh) {
+      const showUh = entryCount > 0 && unmatched.length > 0;
+      uh.style.display = showUh ? "" : "none";
+      if (showUh) uh.textContent = `⚠ ${unmatched.length} 个域被过滤: ${unmatched.join(", ")}。去 ⚙ 配置`;
+    }
   }
-  if (host) {
-    // 双面判定: 清单覆盖(引擎 matchDomain 同语义) + 授权真实在(containsOrigin)。
-    // 只查清单不查授权会出现"清单有但授权被用户在 chrome://settings 撤了"的假就绪。
-    const domains = await getDomains();
-    cachedDomains = domains; // onAddSite 同步读快照(不 await getDomains, 保手势)
-    const covered = hostCoveredBy(host, domains);
-    const origins = domainToOrigins(host);
-    const grantedOk = origins.length ? await Promise.all(origins.map(containsOrigin)) : [false];
-    const ready = covered && grantedOk.some(Boolean);
-    currentHost = host; // onAddSite 消费(判定与申请同源, 不走 DOM 反解)
-    if (ready !== siteReady) { siteReady = ready; setState(recState); }
-    site.innerHTML = ready
-      ? `当前标签页: <b>${host}</b><span class="sp"></span><span class="ready">✓ 已配置</span>`
-      : `当前标签页: <b>${host}</b><span class="sp"></span><button class="addsite" id="btnAddSite" aria-label="一键配置并授权当前域名 ${host}">＋ 添加此域名</button>`;
-    const addBtn = $("btnAddSite");
-    if (addBtn) addBtn.onclick = onAddSite;
-  } else {
-    currentHost = null;
-    site.textContent = "当前标签页: 非 http(s) 页面";
-    if (!siteReady) { siteReady = true; setState(recState); }
-  }
+  setState(recState);
 }
 
 // 一键添加当前域名: permissions.request 必须手势内同步发起(前面垫任何 await 手势
@@ -154,6 +141,8 @@ function onAddSite() {
   });
 }
 
+$("btnAddSite").onclick = onAddSite;
+
 async function currentTab() {
   const [t] = await chrome.tabs.query({ active: true, currentWindow: true });
   return t || null;
@@ -164,17 +153,25 @@ async function currentTab() {
 // 结果反馈走 expCount 行内提示而非 alert —— popup 关闭前用户需要看到结果,
 // alert 会阻塞且样式突兀; 按钮空态已禁用, "没数据"分支只是兜底。
 async function quickExport(fmts) {
-  const entries = await loadHarvestEntries();
+  const needJmx = fmts.includes("jmx");
+  const needScripts = needJmx || fmts.includes("py");
+  const keys = ["toolbox.harvest"];
+  if (needJmx) keys.push("toolbox.corrResult");
+  if (needScripts) keys.push("toolbox.aiChain");
+  let saved;
+  try { saved = await chrome.storage.local.get(keys); }
+  catch { setExpNote("读取录制数据失败，请重试", "err"); return; }
+  const entries = harvestEntriesFromStored(saved["toolbox.harvest"]);
   if (!entries.length) { setExpNote("还没有录制数据", "err"); return; }
-  const corr = (await chrome.storage.local.get(["toolbox.corrResult"]))["toolbox.corrResult"] || null;
+  const corr = saved["toolbox.corrResult"] || null;
   // AI 依赖链(侧栏建链成果)同样生效: 提取器 + ${var} 参数化, 与侧栏导出同语义
-  const chain = (await chrome.storage.local.get(["toolbox.aiChain"]))["toolbox.aiChain"] || null;
+  const chain = saved["toolbox.aiChain"] || null;
   const out = [];
   const errs = [];
   let csvExported = false; // JMX 带 CSV 数据驱动时, 尾部提示"必须与 .jmx 同目录"用
   // JMX/PY 导出净化(与侧栏同一套规则, common.js): 预检(OPTIONS)/静态资源/SSE 对
   // 压测与重放脚本没有意义, 自动剔除并透明提示; JSONL/HAR 是数据格式, 保真全量。
-  const { entries: cleanSet, dropped } = filterSkippable(entries);
+  const { entries: cleanSet, dropped } = needScripts ? filterSkippable(entries) : { entries, dropped: 0 };
   for (const f of fmts) {
     try {
       if (f === "jsonl") out.push({ name: `harvest_${stamp()}.jsonl`, data: toJsonl(harvestToExportRows(entries)), mime: "application/json" });
@@ -287,15 +284,16 @@ $("opt").onclick = () => chrome.runtime.openOptionsPage();
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   if (changes["toolbox.recording"]) {
+    recInfoEpoch++;
     const v = changes["toolbox.recording"].newValue;
     setState((v === "recording" || v === "paused") ? v : "idle");
   }
   if (changes["toolbox.harvest"]) {
+    recInfoEpoch++;
     const decoded = decodeHarvest(changes["toolbox.harvest"].newValue);
-    if (decoded !== null) { // 损坏信封(decoded===null)不动条数, 保持按钮态
-      entryCount = decoded.length;
-      syncExportButtons();
-    }
+    harvestCorrupt = decoded === null;
+    entryCount = decoded?.length || 0;
+    syncExportButtons();
   }
   if (changes["toolbox.domains"]) {
     refreshSafe(); // 重判 siteReady(清单增删都重算覆盖关系 + site 行呈现); 回调上下文无人接 rejection

@@ -327,7 +327,11 @@ function normalizeEntry(e) {
 // 读取全部录制条目(信封解码 + body 归一化); 损坏返回 [](快速通道不展示损坏详情, 侧栏有专属提示)
 async function loadHarvestEntries() {
   const r = await chrome.storage.local.get(["toolbox.harvest"]);
-  const decoded = decodeHarvest(r["toolbox.harvest"]);
+  return harvestEntriesFromStored(r["toolbox.harvest"]);
+}
+
+function harvestEntriesFromStored(value) {
+  const decoded = decodeHarvest(value);
   return decoded === null ? [] : decoded.map(normalizeEntry);
 }
 

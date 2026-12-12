@@ -6,13 +6,14 @@ const path = require('path');
 
 const storageData = new Map();
 const downloads = [];
+const storageReads = [];
 const alerts = [];
 const elements = new Map();
 const granted = new Set();
 let lastRequest = null;
 
 const storageLocal = {
-  get: (keys, cb) => { const r = {}; for (const k of [].concat(keys)) r[k] = storageData.get(k); const p = Promise.resolve(r); if (typeof cb === 'function') setTimeout(() => cb(r), 0); return p; },
+  get: (keys, cb) => { storageReads.push([].concat(keys)); const r = {}; for (const k of [].concat(keys)) r[k] = storageData.get(k); const p = Promise.resolve(r); if (typeof cb === 'function') setTimeout(() => cb(r), 0); return p; },
   set: (obj, cb) => { for (const k of Object.keys(obj)) storageData.set(k, obj[k]); const p = Promise.resolve(); if (typeof cb === 'function') setTimeout(() => cb(), 0); return p; },
   onChanged: { addListener() {} }, // v1.0.11 起 popup 用 onChanged 推送替代 1s 轮询
 };
@@ -115,6 +116,13 @@ const assert = (cond, msg) => { if (!cond) { console.log('FAIL: ' + msg); proces
   assert(jsonl && jsonl.text.includes('DAN1'), '5b. JSONL 含业务 body');
   assert(downloads.some((d) => d.filename.endsWith('.csv')) && downloads.some((d) => d.filename.endsWith('.jmx')), '5b2. CSV 数据驱动伴随 JMX 导出: ' + dlAll);
 
+  // 原始导出不需要读取派生缓存；脚本导出一次读取所需快照。
+  storageReads.length = 0;
+  await elements.get('btnExpJsonl').onclick();
+  assert(JSON.stringify(storageReads) === '[["toolbox.harvest"]]', '5c. JSONL 只读一次原始录制');
+  storageReads.length = 0;
+  await elements.get('btnExpJmx').onclick();
+  assert(JSON.stringify(storageReads) === '[["toolbox.harvest","toolbox.corrResult","toolbox.aiChain"]]', '5d. JMX 一次读取录制和两种派生数据');
   // 5. 空数据: 按钮禁用
   recInfoCount = 0;
   storageData.set('toolbox.harvest', { v: 1, entries: [] });
@@ -167,7 +175,7 @@ const assert = (cond, msg) => { if (!cond) { console.log('FAIL: ' + msg); proces
   assert(elements.get('btnRecord').style.display === 'none', '9a. 域名未配置: 录制按钮隐藏');
   assert(elements.get('btnExpJmx').style.display === 'none', '9b. 域名未配置且空库: 导出按钮隐藏');
   assert(elements.get('btnAddSite'), '9c. 域名未配置: site 行有快捷添加按钮');
-  assert(String(elements.get('site').innerHTML).includes('添加此域名'), '9d. 快捷按钮文案在: ' + elements.get('site').innerHTML.slice(-90));
+  assert(!elements.get('btnAddSite').hidden && elements.get('siteReady').hidden, '9d. 未配置时显示添加按钮，隐藏已配置状态');
   // 9e. 有数据时导出保留(数据在库里, 导出与当前域名无关): 灌 1 条再 refresh
   storageData.set('toolbox.harvest', { v: 1, entries: [
     { id: 1, method: 'GET', url: 'https://app.test.com/a', path: '/a', headers: {}, body: '', status: 200, response: '', mime: '', ts: '' },
@@ -186,7 +194,7 @@ const assert = (cond, msg) => { if (!cond) { console.log('FAIL: ' + msg); proces
   assert(lastRequest && lastRequest.includes('https://app.test.com/*') && lastRequest.includes('http://app.test.com/*'),
     '9g. 申请的 origins 与 domainToOrigins 同款(两协议): ' + JSON.stringify(lastRequest));
   assert(elements.get('btnRecord').style.display === '' , '9h. 添加后录制按钮恢复');
-  assert(String(elements.get('site').innerHTML).includes('已配置'), '9i. 添加后 site 行显示已配置态: ' + elements.get('site').innerHTML.slice(0, 80));
+  assert(!elements.get('siteReady').hidden && elements.get('btnAddSite').hidden, '9i. 添加后显示已配置态并隐藏添加按钮');
   // 9j. 手势约束静态断言: permissions.request 必须在 onclick 同步路径上发起
   //     (前面垫 await 手势必失效 —— v1.0.9 实锤教训, options addDomain 同款)。
   const popSrc = fs.readFileSync(ROOT + '/popup/popup.js', 'utf8');
@@ -234,6 +242,20 @@ const assert = (cond, msg) => { if (!cond) { console.log('FAIL: ' + msg); proces
     sandbox.chrome.permissions.request = origRequest;
     storageData.set('toolbox.domains', ['app.test.com']);
     granted.add('https://app.test.com/*');
+  }
+
+  {
+    const originalQuery = chromeStub.tabs.query;
+    let release;
+    chromeStub.tabs.query = () => new Promise((resolve) => { release = resolve; });
+    const olderRefresh = vm.runInContext('refresh()', sandbox);
+    chromeStub.tabs.query = async () => [{ id: 202, url: 'https://new.test/home' }];
+    await vm.runInContext('refresh()', sandbox);
+    release([{ id: 201, url: 'https://app.test.com/home' }]);
+    await olderRefresh;
+    assert(elements.get('siteHost').textContent === 'new.test' && !elements.get('btnAddSite').hidden,
+      '9m. 旧标签查询晚到也不会覆盖较新的站点状态');
+    chromeStub.tabs.query = originalQuery;
   }
 
   // 10. refreshSafe unhandled rejection 兜底(v1.0.75, #169 方向③): refresh() 的

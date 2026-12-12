@@ -95,7 +95,10 @@ try {
   try {
     // case A: 正确令牌
     console.log("  · 正确令牌");
-    const r = runDoctor(["--port", String(PORT)], { WEB_TOOLBOX_TOKEN: TOKEN });
+    const absentTokenFile = path.join(tmpArchive, "inline-token-does-not-need-a-file");
+    const r = runDoctor(["--port", String(PORT), "--token-file", absentTokenFile], { WEB_TOOLBOX_TOKEN: TOKEN });
+    ok("显式令牌不要求生成文件", !fs.existsSync(absentTokenFile) &&
+      (process.platform === "win32" || r.out.includes("使用显式令牌，未创建文件")), r.out.slice(-500));
     ok("退出码 0", r.code === 0, { code: r.code, tail: r.out.slice(-200) });
     for (const name of ["daemon 端口在监听", "令牌可用", "令牌被 daemon 接受", "协议版本一致", "daemon 版本 = 包版本", "归档目录可写"]) {
       ok(`${name} → PASS`, r.out.includes("[PASS] " + name), r.out.split("\n").filter((l) => l.includes(name)));
@@ -104,7 +107,7 @@ try {
     ok("给出归档保留期与体积两行 INFO", /归档保留期/.test(r.out) && /归档体积/.test(r.out));
     // case B: 错令牌(同一个 daemon, 不重启)
     console.log("  · 错令牌");
-    const r2 = runDoctor(["--port", String(PORT)], { WEB_TOOLBOX_TOKEN: "wrong-token-xxxxxxxx" });
+    const r2 = runDoctor(["--port", String(PORT), "--token-file", absentTokenFile], { WEB_TOOLBOX_TOKEN: "wrong-token-xxxxxxxx" });
     ok("退出码 1", r2.code === 1, r2.code);
     ok("令牌活体项 FAIL", r2.out.includes("[FAIL] 令牌被 daemon 接受"));
     ok("失败原因含 unauthorized", /unauthorized/i.test(r2.out), r2.out.split("\n").filter((l) => l.includes("令牌被")));

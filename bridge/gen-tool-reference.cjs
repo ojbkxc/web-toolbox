@@ -3,7 +3,7 @@
 // 按四层分组输出。闸门对比生成产物与入库文件:**逐字节一致**, 否则提示重新生成。
 const fs = require("fs");
 const path = require("path");
-const ROOT = "D:/GitHub/web-toolbox";
+const ROOT = path.resolve(__dirname, "..");
 const src = fs.readFileSync(path.join(ROOT, "bridge", "src", "tools.js"), "utf8");
 
 // 抽 filterShape(共享过滤参数) —— 展开参数表时要用真实字段, 否则文档只留一行占位,

@@ -92,12 +92,23 @@ function warnNonLoopback(host) {
 // 为什么抽出来: 内联在 runDaemon 里的 const 在 runMcpServer 里不可见 —— 直接把 stub 换成
 // 该变量会让 MCP 启动即 ReferenceError(2026-11-24 实测: 所有客户端 initialize 超时)。
 async function makeArchive() {
-  const a = new Archive(opts.archiveDir, { keepDays: opts.archiveKeepDays });
+  const a = new Archive(opts.archiveDir, {
+    keepDays: opts.archiveKeepDays,
+    onError: (err) => log(`归档写入失败: ${err?.code || "UNKNOWN"}`),
+  });
   if (!(await a.init())) log(`归档目录不可写, 归档关闭: ${opts.archiveDir}`);
   else if (a.keepDays > 0 && a.pruned && a.pruned.removed.length) {
     log(`归档清理: 删除 ${a.pruned.removed.length} 个超过 ${a.keepDays} 天的日归档`);
   }
   return a;
+}
+
+function bindArchive(hub, archive) {
+  hub.on("event", (event, data) => {
+    if (event === "harvest" && data && Array.isArray(data.entries)) {
+      archive.append(data.entries, { batchId: data.batchId });
+    }
+  });
 }
 
 // ============================================================ daemon 模式
@@ -109,11 +120,7 @@ async function runDaemon() {
     host: opts.host, port: opts.port, token,
     allowControl: opts.allowControl, log,
   });
-  hub.on("event", (event, data) => {
-    if (event === "harvest" && data && Array.isArray(data.entries)) {
-      archive.append(data.entries, { batchId: data.batchId });
-    }
-  });
+  bindArchive(hub, archive);
   hub.on("connected", (info) => log(`扩展已连接: ${JSON.stringify(info)}`));
   hub.on("disconnected", () => log("扩展已断开, 等待重连..."));
 
@@ -137,10 +144,13 @@ async function runDaemon() {
   log(`控制类工具: ${opts.allowControl ? "启用" : "关闭(加 --allow-control)"}`);
   log("等待扩展连接... (Ctrl+C 退出)");
 
+  let closing = false;
   const shutdown = async (sig) => {
+    if (closing) return;
+    closing = true;
     log(`收到 ${sig}, 关闭...`);
-    archive.close();
     try { await hub.stop(); } catch { /* ignore */ }
+    await archive.close();
     process.exit(0);
   };
   process.on("SIGINT", () => shutdown("SIGINT"));
@@ -373,6 +383,7 @@ async function runMcpServer() {
   // 单进程模式下本进程就是"daemon", 归档要由它写; 代理模式下 daemon 那边已有自己的归档 ——
   // 建了也不会重复落盘(append 只在收到 harvest 事件时触发, 代理模式不接该事件)。
   const archive = await makeArchive();
+  if (!proxyMode) bindArchive(hub, archive);
   registerTools(server, hub, { archive, allowControl: opts.allowControl });
 
   const transport = new StdioServerTransport();
@@ -384,6 +395,7 @@ async function runMcpServer() {
     if (closing) return;
     closing = true;
     try { await hub.stop(); } catch { /* ignore */ }
+    await archive.close();
     process.exit(0);
   }
   process.on("SIGINT", () => shutdown("SIGINT"));

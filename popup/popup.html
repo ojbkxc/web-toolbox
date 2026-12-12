@@ -17,6 +17,7 @@
   .badge.pause { background: #fef7e0; color: #b06000; }
   .badge .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .badge.rec .dot { animation: pulse 1.2s infinite; }
+  @media (prefers-reduced-motion: reduce) { .badge.rec .dot { animation: none; } }
   @keyframes pulse { 0%{opacity:1;} 50%{opacity:.25;} 100%{opacity:1;} }
 
   .body { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -39,6 +40,7 @@
 
   .site { font-size: 12px; color: #666; background: #f8f9fa; border-radius: 8px; padding: 8px 10px; word-break: break-all; display: flex; align-items: center; gap: 8px; }
   .site b { color: #222; }
+  .site [hidden] { display: none; }
   .site .sp { min-width: 4px; }
   .addsite { flex: none; border: 1px solid #1a73e8; border-radius: 6px; background: #fff; color: #1a73e8; font-size: 11px; font-weight: 700; padding: 3px 8px; cursor: pointer; }
   .addsite:hover { background: #e8f0fe; }
@@ -74,7 +76,11 @@
       <button class="exp" id="btnExpHar" title="HAR: 通用流量格式(可导入 Charles/Postman)">HAR<div class="s">通用格式</div></button>
     </div>
 
-    <div class="site" id="site">当前标签页: 检测中…<span class="sp"></span></div>
+    <div class="site" id="site">
+      <span id="siteLabel">当前标签页: 检测中…</span><b id="siteHost" hidden></b>
+      <span class="sp"></span><span id="siteReady" class="ready" hidden>✓ 已配置</span>
+      <button class="addsite" id="btnAddSite" type="button" hidden>＋ 添加此域名</button>
+    </div>
     <div class="hint" id="unmatchedHint" style="display:none;color:#b06000"></div>
     <div class="hint">导出的是<b>全部</b>录制; 挑条目/过滤/重放/冒烟请开侧栏。<br>顶部"正在调试"黄条是正常安全提示。</div>
     <button class="link" id="opt">⚙ 配置域名 / AI 接口</button>

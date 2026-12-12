@@ -262,7 +262,7 @@ export function registerTools(server, hub, ctx) {
       bridge: { version: BRIDGE_VERSION, protocol: PROTOCOL_VERSION },
       // 归档现状: 开了 --archive-dir 却无从判断是否在工作(用户只能翻目录)。
       // 口径: 归档**只写不读** —— 这里只报"有没有/写了多少", 不提供查询(工具面不暴露读)。
-      archive: typeof ctx.archive?.stats === "function" ? ctx.archive.stats() : undefined,
+      archive: typeof ctx.archive?.stats === "function" ? await ctx.archive.stats() : undefined,
       extension: hub.extInfo || undefined,
       allowControl: ctx.allowControl,
       daemonAllowControl: typeof daemonAllow === "boolean" ? daemonAllow : null,

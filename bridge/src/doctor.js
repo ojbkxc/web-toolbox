@@ -96,8 +96,8 @@ for (const dep of ["ws", "zod", "@modelcontextprotocol/sdk/server/mcp.js"]) {
 // 解析顺序与 config.resolveToken 一致, 但**不生成**(doctor 只读, 不制造副作用)。
 const tokenInfo = (() => {
   const file = opts.tokenPath || defaultTokenPath();
-  if (opts.token) return { token: opts.token.trim(), source: "命令行 --token" };
-  if (process.env.WEB_TOOLBOX_TOKEN) return { token: process.env.WEB_TOOLBOX_TOKEN.trim(), source: "环境变量" };
+  if (opts.token) return { token: opts.token.trim(), source: "命令行 --token", inline: true };
+  if (process.env.WEB_TOOLBOX_TOKEN) return { token: process.env.WEB_TOOLBOX_TOKEN.trim(), source: "环境变量", inline: true };
   try { return { token: fs.readFileSync(file, "utf8").trim(), source: file }; } catch { return { token: "", source: "" }; }
 })();
 check("令牌可用", tokenInfo.token.length >= 16,
@@ -252,10 +252,14 @@ if (portOk && tokenInfo.token) {
     check("令牌文件权限", true, "Windows 不适用(ACL 由用户目录继承)", "");
   } else {
     let mode = null;
-    try { mode = fs.statSync(file).mode & 0o777; } catch { /* 下面判 */ }
-    const okMode = mode !== null && (mode & 0o077) === 0;
-    check("令牌文件权限(组/其他不可读)", okMode, mode === null ? "文件不存在" : "0o" + mode.toString(8),
-      `chmod 600 ${file}`);
+    let missing = false;
+    try { mode = fs.statSync(file).mode & 0o777; }
+    catch (e) { missing = e?.code === "ENOENT"; }
+    // 内联令牌合法且未使用令牌文件时，无须人为创建额外的明文凭据。
+    const notNeeded = missing && tokenInfo.inline && !!tokenInfo.token;
+    const okMode = notNeeded || (mode !== null && (mode & 0o077) === 0);
+    const detail = notNeeded ? "使用显式令牌，未创建文件" : mode !== null ? "0o" + mode.toString(8) : missing ? "文件不存在" : "无法检查文件";
+    check("令牌文件权限(组/其他不可读)", okMode, detail, `chmod 600 ${file}`);
   }
 }
 

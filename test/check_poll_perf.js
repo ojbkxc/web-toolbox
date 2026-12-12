@@ -1,6 +1,6 @@
 // check_poll_perf.js —— v1.0.11 轮询移除 + renderList 性能边界回归:
 //   1. popup/sidepanel 源码不再含 setInterval 轮询(状态走 onChanged 推送)
-//   2. popup onChanged 推送逻辑: harvest 变化 → 条数/按钮态更新; 损坏信封不动
+//   2. popup onChanged 推送逻辑: harvest 变化 → 条数/按钮态更新; 损坏信封明示并禁用导出
 //   3. renderList 3000 条(录制上限)在 JS 侧 < 100ms(浏览器 DOM 成本另计, 此处守逻辑回归)
 //   4. onChanged added 分支不再双重渲染(refreshPrelude 内已 renderList)
 const fs = require('fs'); const vm = require('vm'); const path = require('path');
@@ -48,9 +48,9 @@ ok(onChangedListeners.length === 1, 'popup 注册了 onChanged 监听');
 onChangedListeners[0]({ 'toolbox.harvest': { newValue: { v: 1, entries: [{ id: 1 }, { id: 2 }, { id: 3 }] } }, 'toolbox.recording': { newValue: 'recording' } }, 'local');
 ok(elements.get('expCount').textContent === 3, '推送 3 条 → expCount=3');
 ok(!elements.get('btnExpJmx').disabled, '有条数 → 导出按钮可用');
-// 损坏信封不动画条数
+// 损坏信封明示并禁用导出画条数
 onChangedListeners[0]({ 'toolbox.harvest': { newValue: 'corrupted-shape' } }, 'local');
-ok(elements.get('expCount').textContent === 3, '损坏信封 → 条数不动(保持 3)');
+ok(elements.get('expCount').textContent.includes('录制数据损坏') && elements.get('btnExpJmx').disabled, '损坏信封 → 显示告警并禁用导出');
 // 状态推送
 onChangedListeners[0]({ 'toolbox.recording': { newValue: 'paused' } }, 'local');
 ok(elements.get('stLabel').textContent === 'PAUSE', '状态推送 → PAUSE');
