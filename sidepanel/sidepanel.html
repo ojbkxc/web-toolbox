@@ -2,39 +2,39 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Web 工具箱</title>
+<link rel="stylesheet" href="../theme.css">
 <style>
   * { box-sizing: border-box; }
-  /* 焦点可见性: 全项目零 outline:none, 原生 focus ring 保留——键盘用户能看见焦点在哪。
-     条目/tab 是浅色背景, 原生 outline 可见; 不加自定义 :focus 样式(原生够用),
-     约定: 任何"觉得 outline 丑"的样式微调都不许删 outline, 键盘用户失焦是可达性事故。 */
-  body { font: 12px/1.5 system-ui, "Microsoft YaHei", sans-serif; margin: 0; color: #222; background: #fff; height: 100vh; display: flex; flex-direction: column; }
+  /* 三个界面的键盘轮廓统一由 theme.css 提供。 */
+  body { font: 12px/1.5 system-ui, "Microsoft YaHei", sans-serif; margin: 0; color: var(--ui-text); background: var(--ui-bg); height: 100vh; display: flex; flex-direction: column; }
   button { font-family: inherit; }
 
   /* 顶栏 */
-  .hd { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #eee; background: #fafbfc; }
-  .hd .logo { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(135deg,#1a73e8,#0d47a1); color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .hd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--ui-line); background: var(--ui-surface); }
+  .hd .logo { width: 22px; height: 22px; border-radius: 6px; background: var(--ui-text); color: var(--ui-bg); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
   .hd .name { font-size: 13px; font-weight: 600; }
   .badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 700; letter-spacing: .5px; }
-  .badge.idle { background: #f1f3f4; color: #5f6368; }
-  .badge.rec { background: #fce8e6; color: #d93025; }
-  .badge.pause { background: #fef7e0; color: #b06000; }
+  .badge.idle { background: var(--ui-hover); color: var(--ui-muted); }
+  .badge.rec { background: var(--ui-error-bg); color: var(--ui-error); }
+  .badge.pause { background: var(--ui-warning-bg); color: var(--ui-warning); }
   .badge .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .badge.rec .dot { animation: pulse 1.2s infinite; }
   @keyframes pulse { 0%{opacity:1;} 50%{opacity:.25;} 100%{opacity:1;} }
   .hd .sp { flex: 1; }
-  .ctl { display: flex; gap: 4px; }
-  .ctl button { border: 1px solid #dadce0; background: #fff; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 600; cursor: pointer; }
-  .ctl button:hover { background: #f1f3f4; }
-  .ctl button.primary { background: #d93025; border-color: #d93025; color: #fff; }
+  .ctl { display: flex; flex-wrap: wrap; gap: 4px; }
+  .ctl button { border: 1px solid var(--ui-input-line); background: var(--ui-bg); border-radius: 999px; padding: 4px 9px; font-size: 11px; font-weight: 600; cursor: pointer; }
+  .ctl button:hover { background: var(--ui-hover); }
+  .ctl button.primary { background: var(--ui-primary); border-color: var(--ui-primary); color: var(--ui-on-primary); }
   .ctl button.primary:hover { opacity: .9; }
   .ctl button:disabled { opacity: .45; cursor: default; }
 
   /* Tab 条 */
-  .tabs { display: flex; gap: 2px; padding: 6px 12px 0; border-bottom: 1px solid #eee; }
-  .tab { border: none; background: none; padding: 6px 12px; font-size: 12px; font-weight: 600; color: #888; cursor: pointer; border-bottom: 2px solid transparent; }
-  .tab.active { color: #1a73e8; border-bottom-color: #1a73e8; }
-  .tab .n { color: #1a73e8; font-size: 11px; }
+  .tabs { display: flex; gap: 3px; padding: 6px 10px; overflow-x: auto; border-bottom: 1px solid var(--ui-line); }
+  .tab { border: none; background: none; padding: 6px 12px; font-size: 12px; font-weight: 600; color: var(--ui-muted); cursor: pointer; border-radius: 999px; white-space: nowrap; }
+  .tab.active { color: var(--ui-text); background: var(--ui-selected); }
+  .tab .n:not(:empty) { margin-inline-start: 4px; color: var(--ui-text); font-size: 11px; }
 
   .pages { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .page { display: none; flex-direction: column; flex: 1; min-height: 0; }
@@ -42,74 +42,81 @@
 
   /* 录制页 */
   .main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .filterbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid #f0f0f0; }
-  .filterbar input { margin: 0; flex: 1; font-size: 11px; padding: 4px 7px; }
-  .filterbar .fn { font-size: 10px; color: #999; white-space: nowrap; }
-  .list { flex: 1; min-height: 0; overflow-y: auto; border-bottom: 1px solid #f0f0f0; }
-  .req { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid #f6f6f6; cursor: pointer; }
-  .req:hover { background: #f5f8ff; }
-  .req.sel { background: #e8f0fe; }
+  .filterbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--ui-line); }
+  .filterbar input { margin: 0; flex: 1; min-width: 0; font-size: 11px; padding: 4px 7px; }
+  .filterbar .fn { font-size: 10px; color: var(--ui-muted); white-space: nowrap; }
+  .list { flex: 1; min-height: 0; overflow-y: auto; border-bottom: 1px solid var(--ui-line); }
+  .req { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--ui-line); cursor: pointer; }
+  .req:hover { background: var(--ui-hover); }
+  .req.sel { background: var(--ui-selected); }
   .req .m { font-weight: 700; width: 46px; flex-shrink: 0; font-size: 11px; }
-  .req .m.GET { color: #188038; }
-  .req .m.POST { color: #d93025; }
-  .req .m.PUT, .req .m.DELETE { color: #b06000; }
-  .req .u { color: #555; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .req .st { color: #999; font-size: 11px; flex-shrink: 0; }
-  .req .st.s2 { color: #188038; }
-  .req .st.s4 { color: #b06000; font-weight: 700; }
-  .req .st.s5 { color: #d93025; font-weight: 700; }
-  .req .dur { color: #bbb; font-size: 10px; flex-shrink: 0; }
-  .req .dur.mid { color: #b06000; }
-  .req .dur.slow { color: #d93025; font-weight: 700; }
-  .req .dyn { color: #b06000; font-size: 10px; flex-shrink: 0; }
-  .empty { color: #aaa; text-align: center; padding: 24px 12px; font-size: 12px; }
+  .req .m.GET { color: var(--ui-success); }
+  .req .m.POST { color: var(--ui-error); }
+  .req .m.PUT, .req .m.DELETE { color: var(--ui-warning); }
+  .req .u { color: var(--ui-muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .req .st { color: var(--ui-muted); font-size: 11px; flex-shrink: 0; }
+  .req .st.s2 { color: var(--ui-success); }
+  .req .st.s4 { color: var(--ui-warning); font-weight: 700; }
+  .req .st.s5 { color: var(--ui-error); font-weight: 700; }
+  .req .dur { color: var(--ui-muted); font-size: 10px; flex-shrink: 0; }
+  .req .dur.mid { color: var(--ui-warning); }
+  .req .dur.slow { color: var(--ui-error); font-weight: 700; }
+  .req .dyn { color: var(--ui-warning); font-size: 10px; flex-shrink: 0; }
+  .empty { color: var(--ui-muted); text-align: center; padding: 24px 12px; font-size: 12px; }
 
-  .detail { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px; background: #fbfbfb; }
+  .detail { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px; background: var(--ui-surface); }
   .kv { margin-bottom: 10px; }
-  .kv h4 { margin: 0 0 3px; font-size: 10px; color: #999; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
-  .kv pre { margin: 0; background: #fff; border: 1px solid #eee; padding: 6px; border-radius: 4px; font: 11px/1.45 Consolas, monospace; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow-y: auto; }
-  textarea { width: 100%; min-height: 64px; font: 11px/1.45 Consolas, monospace; border: 1px solid #ccc; border-radius: 4px; padding: 5px; }
+  .kv h4 { margin: 0 0 3px; font-size: 10px; color: var(--ui-muted); font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+  .kv pre { margin: 0; background: var(--ui-bg); border: 1px solid var(--ui-line); padding: 6px; border-radius: 4px; font: 11px/1.45 Consolas, monospace; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow-y: auto; }
+  textarea { width: 100%; min-height: 64px; font: 11px/1.45 Consolas, monospace; border: 1px solid var(--ui-input-line); border-radius: 4px; padding: 5px; }
   .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
-  .btn { padding: 4px 10px; border: 1px solid #dadce0; border-radius: 5px; background: #fff; cursor: pointer; font-size: 11px; font-weight: 600; }
-  .btn:hover { background: #f1f3f4; }
-  .btn.pri { background: #1a73e8; border-color: #1a73e8; color: #fff; }
+  .btn { padding: 4px 10px; border: 1px solid var(--ui-input-line); border-radius: 5px; background: var(--ui-bg); cursor: pointer; font-size: 11px; font-weight: 600; }
+  .btn:hover { background: var(--ui-hover); }
+  .btn.pri { background: var(--ui-text); border-color: var(--ui-text); color: var(--ui-bg); }
   .btn.pri:hover { opacity: .9; }
-  .btn.warn { background: #d93025; border-color: #d93025; color: #fff; }
+  .btn.warn { background: var(--ui-error-bg); border-color: var(--ui-error); color: var(--ui-error); }
   .btn:disabled { opacity: .45; cursor: default; }
-  .badge-txt { font-size: 11px; color: #888; }
+  .badge-txt { font-size: 11px; color: var(--ui-muted); }
 
   /* 导出页 */
   .exp { flex: 1; overflow-y: auto; padding: 12px; }
   .wz-fmts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
-  .wz-fmt { border: 1.5px solid #e0e0e0; border-radius: 8px; padding: 9px 10px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
-  .wz-fmt.checked { border-color: #1a73e8; background: #f0f6ff; }
-  .wz-fmt input { accent-color: #1a73e8; }
+  .wz-fmt { border: 1.5px solid var(--ui-line); border-radius: 8px; padding: 9px 10px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  .wz-fmt.checked { border-color: var(--ui-text); background: var(--ui-selected); }
+  .wz-fmt input { accent-color: var(--ui-text); }
   .wz-fmt .t { font-size: 12px; font-weight: 600; }
-  .wz-fmt .s { font-size: 10px; color: #888; }
+  .wz-fmt .s { font-size: 10px; color: var(--ui-muted); }
   .row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
   .status { font-size: 12px; text-align: center; margin: 8px 0; }
-  .exp-out { font: 11px/1.5 Consolas, monospace; white-space: pre-wrap; word-break: break-all; background: #f8f9fa; border: 1px solid #eee; border-radius: 6px; padding: 8px; margin-top: 8px; display: none; }
-  .exp-out .hd2 { color: #1a73e8; font-weight: 700; }
-  .exp-out .err { color: #d93025; }
-  .status.ok { color: #188038; }
-  .status.err { color: #d93025; }
-  .badge-txt.err { color: #d93025; }
-  .hint { color: #888; font-size: 11px; margin: 6px 0; line-height: 1.6; }
+  .exp-out { font: 11px/1.5 Consolas, monospace; white-space: pre-wrap; word-break: break-all; background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: 6px; padding: 8px; margin-top: 8px; display: none; }
+  .exp-out .hd2 { color: var(--ui-text); font-weight: 700; }
+  .exp-out .err { color: var(--ui-error); }
+  .status.ok { color: var(--ui-success); }
+  .status.err { color: var(--ui-error); }
+  .badge-txt.err { color: var(--ui-error); }
+  .hint { color: var(--ui-muted); font-size: 11px; margin: 6px 0; line-height: 1.6; }
 
   /* Cookie 页 */
   .cookie { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 12px; }
   .ckbtns { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-  .ckbtn { padding: 5px 8px; border: 1px solid #ccc; border-radius: 5px; background: #fff; font-size: 11px; cursor: pointer; }
-  .ckbtn:hover { background: #f5f5f5; }
+  .ckbtn { padding: 5px 8px; border: 1px solid var(--ui-input-line); border-radius: 5px; background: var(--ui-bg); font-size: 11px; cursor: pointer; }
+  .ckbtn:hover { background: var(--ui-hover); }
   .ckbtn:disabled { opacity: .45; cursor: default; }
-  .ckbtn.pri { background: #1a73e8; border-color: #1a73e8; color: #fff; }
-  input[type=text] { width: 100%; padding: 5px 7px; border: 1px solid #ccc; border-radius: 4px; font-size: 11px; margin-bottom: 6px; }
+  .ckbtn.pri { background: var(--ui-text); border-color: var(--ui-text); color: var(--ui-bg); }
+  input[type=text] { width: 100%; padding: 5px 7px; border: 1px solid var(--ui-input-line); border-radius: 4px; font-size: 11px; margin-bottom: 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 11px; }
-  td { padding: 2px 4px; border-bottom: 1px solid #f5f5f5; word-break: break-all; }
-  td.n { color: #555; white-space: nowrap; }
+  td { padding: 2px 4px; border-bottom: 1px solid var(--ui-hover); word-break: break-all; }
+  td.n { color: var(--ui-muted); white-space: nowrap; }
   .ck-scroll { flex: 1; min-height: 0; overflow-y: auto; }
   .status2 { font-size: 11px; margin: 0 0 6px; }
-  .status2.ok { color: #188038; }
+  .status2.ok { color: var(--ui-success); }
+  input[type=text], textarea, select { background: var(--ui-bg); }
+  .tab:focus-visible, .req:focus-visible { outline-offset: -2px; }
+  @media (max-width: 310px) {
+    .filterbar { flex-wrap: wrap; }
+    .filterbar input { flex-basis: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) { .badge.rec .dot { animation: none; } }
 </style>
 </head>
 <body>
@@ -148,7 +155,7 @@
           <button class="btn" id="btnPickAll" title="勾选模式下: 可见集全选/再点全取消" style="font-size:11px;padding:3px 7px;display:none">全选</button>
           <button class="btn" id="btnClean" title="移除可见集里的预检/静态资源/重复请求" style="font-size:11px;padding:3px 7px">✂ 清洗</button>
         </div>
-        <div class="hint" id="unmatchedHint" style="display:none;background:#fef7e0;border:1px solid #f9d75c;border-radius:6px;padding:4px 8px;margin:4px 0">
+        <div class="hint" id="unmatchedHint" style="display:none;background:var(--ui-warning-bg);border:1px solid var(--ui-warning-line);border-radius:6px;padding:4px 8px;margin:4px 0">
           ⚠ <b id="unmatchedCount">0</b> 个请求来自未配置的域被过滤: <b id="unmatchedList"></b>。<br>去 ⚙ 配置加上, 否则导出的脚本可能缺登录/依赖接口。
         </div>
         <div class="list" id="list"><div class="empty">暂无录制。<br>点上方 ● Record 开始。</div></div>
@@ -156,7 +163,7 @@
              详情区更新本身无播报); off-screen(sr-only)纯播报不占视觉 -->
         <div id="detailAnn" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></div>
         <div class="detail" id="detail"><div class="empty">← 点一条请求看详情</div></div>
-        <div class="acts" style="padding:6px 10px;border-top:1px solid #eee;gap:6px">
+        <div class="acts" style="padding:6px 10px;border-top:1px solid var(--ui-line);gap:6px">
           <button class="btn pri" id="btnReplayChain" title="按顺序重放当前导出集, 响应 vs 录制自动 diff">▶ 链路重放</button>
           <button class="btn" id="btnChainAiDiag" title="把重放失败/差异的请求喂给 AI, 给修复建议" style="display:none">🤖 调试失败</button>
           <button class="btn" id="btnAiAssert" title="为当前导出集生成业务断言(AI), 重放时用断言判定成败而非文本 diff">🧪 断言</button>
@@ -165,7 +172,7 @@
         <!-- aria-live 不挂 chainOut: 逐条 appendChild 会让读屏每条播报一次(30 条=30 次轰炸);
              进度反馈归 chainMsg(已挂 polite, onProgress 每条更新"第 i/N 条"——polite 队列里旧值被新值顶掉,
              读屏只听到节流后的最新进度), 全量明细是视觉回查材料不播报 -->
-        <div id="chainOut" style="display:none;border-top:1px solid #eee;max-height:220px;overflow-y:auto;background:#f8f9fa;font:11px/1.5 Consolas,monospace;padding:6px 10px"></div>
+        <div id="chainOut" style="display:none;border-top:1px solid var(--ui-line);max-height:220px;overflow-y:auto;background:var(--ui-surface);font:11px/1.5 Consolas,monospace;padding:6px 10px"></div>
       </div>
     </div>
 
@@ -186,13 +193,13 @@
           <label style="margin-left:10px" title="会话失效后下一轮循环自动重登(实验, 与全局一次互斥)"><input type="checkbox" id="optAutoRelogin"> 失效重登</label>
         </div>
         <div class="hint" id="trimHint" style="display:none" title="只导出选中条目起的部分, 之前的请求(如登录探索过程)被裁掉">
-          从 <b id="trimFrom"></b> 开始导出。<span id="trimNote" style="color:#c8871a"></span>
+          从 <b id="trimFrom"></b> 开始导出。<span id="trimNote" style="color:var(--ui-warning)"></span>
           <label style="margin-left:6px"><input type="checkbox" id="optTrim" checked> 起点</label>
         </div>
         <div class="hint" id="csvHint" style="display:none" title="把依赖链变量(单号/ID 等跨接口传递值)生成 CSV 数据驱动文件: 表头=变量, 首行=录制值。用户往 CSV 加多行, JMeter 每循环逐行取数。对标手写 KTKI 压测脚本的 SPM_TIKT_UAT.csv 姿势。">
           数据驱动: <b id="csvCount">0</b> 个链变量可参数化
           <label style="margin-left:6px"><input type="checkbox" id="optCsv" checked> 生成 data.csv + 引用</label>
-          <span style="color:#888">(CSV 文件与 .jmx 一起导出, 放同目录; 无 CSV 也能跑, 用录制值兜底)</span>
+          <span style="color:var(--ui-muted)">(CSV 文件与 .jmx 一起导出, 放同目录; 无 CSV 也能跑, 用录制值兜底)</span>
         </div>
         <div class="row">
           <button class="btn pri" id="btnSave" title="按勾选格式导出到浏览器下载目录">💾 保存</button>
@@ -205,8 +212,8 @@
           <button class="btn" id="btnDiagLog" title="导出引擎诊断日志(attach/写入失败/配额裁剪等, 不含请求数据)">📋 日志</button>
         </div>
         <div class="row" style="align-items:center">
-          <label style="font-size:11px;color:#888;white-space:nowrap" title="全部 AI 技能: 基础(报告/建链/文档/断言/诊断) + 高阶(冒烟解读/契约判定/接口清单/敏感扫描/会话特征)">🤖 技能</label>
-          <select id="skillSel" title="选择要执行的 AI 技能(下拉里各选项的悬停提示有完整描述)" style="flex:1;min-width:0;padding:4px 7px;border:1px solid #ccc;border-radius:4px;font-size:11px"></select>
+          <label style="font-size:11px;color:var(--ui-muted);white-space:nowrap" title="全部 AI 技能: 基础(报告/建链/文档/断言/诊断) + 高阶(冒烟解读/契约判定/接口清单/敏感扫描/会话特征)">🤖 技能</label>
+          <select id="skillSel" title="选择要执行的 AI 技能(下拉里各选项的悬停提示有完整描述)" style="flex:1;min-width:0;padding:4px 7px;border:1px solid var(--ui-input-line);border-radius:4px;font-size:11px"></select>
           <button class="btn pri" id="btnRunSkill" title="用选中的技能分析当前导出集(勾选优先, 否则可见集)">▶ 执行</button>
         </div>
         <div class="status" id="expMsg" role="status" aria-live="polite"></div>
@@ -255,7 +262,7 @@
         </div>
         <div class="status2" id="pgMsg" role="status" aria-live="polite"></div>
         <div id="pgEvalBox" style="display:none;padding:0 10px 6px">
-          <input type="text" id="pgEvalCode" placeholder="表达式, 如 document.title" aria-label="在页面执行的 JS 表达式" style="width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #ccc;border-radius:4px;font:11px Consolas,monospace">
+          <input type="text" id="pgEvalCode" placeholder="表达式, 如 document.title" aria-label="在页面执行的 JS 表达式" style="width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid var(--ui-input-line);border-radius:4px;font:11px Consolas,monospace">
         </div>
         <div class="ck-scroll" id="pgBody">
           <div class="empty" style="padding:16px">点「📷 截图」看当前页面, 或「🧭 抓结构」拿到可操作元素列表。</div>

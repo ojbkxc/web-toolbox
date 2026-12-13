@@ -352,13 +352,13 @@ function renderList() {
   if (selectedId == null || !entries.some((x) => x.id === selectedId)) {
     const fails = entries.filter((e) => e.status >= 400).length;
     const slow = entries.filter((e) => (e.durationMs || 0) > SLOW_MS).length;
-    detail.innerHTML = `<div class="empty">← 点左侧请求看详情<br><br>共 <b>${entries.length}</b> 条${fails ? ` · <span style="color:#d93025">失败 ${fails}</span>` : ""}${slow ? ` · <span style="color:#b06000">慢 ${slow}</span>` : ""}</div>`;
+    detail.innerHTML = `<div class="empty">← 点左侧请求看详情<br><br>共 <b>${entries.length}</b> 条${fails ? ` · <span style="color:var(--ui-error)">失败 ${fails}</span>` : ""}${slow ? ` · <span style="color:var(--ui-warning)">慢 ${slow}</span>` : ""}</div>`;
   }
   for (const e of [...vis].reverse()) {    const div = document.createElement("div");
     div.className = "req" + (e.id === selectedId ? " sel" : "");
     const hasDyn = corrResult && corrResult.groups.some((g) => g.method === e.method && g.path === e.path);
     const isPre = preludeIds.has(e.id);
-    const pickMark = pickMode && pickIds.has(e.id) ? '<span class="dyn" style="color:#188038" title="已选入导出集">●</span>' : "";
+    const pickMark = pickMode && pickIds.has(e.id) ? '<span class="dyn" style="color:var(--ui-success)" title="已选入导出集">●</span>' : "";
     // 耗时: >SLOW_MS 标红(超时嫌疑), >MID_MS 标黄(慢); 状态码颜色分级一眼挑出失败请求。
     // durationMs/status 裸进 innerHTML 不走 escHtml 的威胁模型(v1.0.60 固化): 两者是"引擎保证
     // 数字"字段 —— durationMs 唯一赋值点 background.js 引擎节 Math.max(0, Math.round(...))
@@ -373,7 +373,7 @@ function renderList() {
     // 先一次性写 innerHTML, 再 appendChild 事件节点:
     // innerHTML += 会整串重新解析, 之前 append 的 checkbox 被"重建"且 DOM onclick 属性
     // 不进序列化 → 勾选框点了没反应、还冒泡成"选中条目"(实测踩过)。
-    div.innerHTML = `<span class="m ${methodClass(e.method)}">${escHtml(e.method)}</span><span class="u">${escHtml(shortPath(e))}</span>${pickMark}${isPre ? '<span class="dyn" style="color:#1a73e8" title="登录前置">🔐</span>' : (hasDyn ? '<span class="dyn">⚡</span>' : "")}${msHtml}<span class="st ${stCls}">${e.status}</span>`;
+    div.innerHTML = `<span class="m ${methodClass(e.method)}">${escHtml(e.method)}</span><span class="u">${escHtml(shortPath(e))}</span>${pickMark}${isPre ? '<span class="dyn" style="color:var(--ui-text)" title="登录前置">🔐</span>' : (hasDyn ? '<span class="dyn">⚡</span>' : "")}${msHtml}<span class="st ${stCls}">${e.status}</span>`;
     // 键盘可达性: title 只有鼠标 hover 能读; aria-label 屏幕阅读器/键盘聚焦时朗读。
     // role="button" + tabindex 让条目本身可 Tab 聚焦, Enter 触发选择(等价 div.onclick)。
     // Tab 停留点膨胀是已记录取舍: 30 条录制=30 个 Tab 停留点, 键盘用户过列表要按 30 次。
@@ -631,7 +631,7 @@ function renderDetail() {
     if (entries.length) {
       const fails = entries.filter((x) => x.status >= 400).length;
       const slow = entries.filter((x) => (x.durationMs || 0) > SLOW_MS).length;
-      detail.innerHTML = `<div class="empty">← 点左侧请求看详情<br><br>共 <b>${entries.length}</b> 条${fails ? ` · <span style="color:#d93025">失败 ${fails}</span>` : ""}${slow ? ` · <span style="color:#b06000">慢 ${slow}</span>` : ""}</div>`;
+      detail.innerHTML = `<div class="empty">← 点左侧请求看详情<br><br>共 <b>${entries.length}</b> 条${fails ? ` · <span style="color:var(--ui-error)">失败 ${fails}</span>` : ""}${slow ? ` · <span style="color:var(--ui-warning)">慢 ${slow}</span>` : ""}</div>`;
     } else {
       detail.innerHTML = `<div class="empty">← 点一条请求看详情</div>`;
     }
@@ -652,9 +652,9 @@ function renderDetail() {
 
   detail.innerHTML = `
     <div class="kv"><h4 id="kv-url">URL</h4><pre aria-labelledby="kv-url">${escHtml(e.url)}</pre></div>
-    ${(e.durationMs ? `<div class="kv"><h4 id="kv-dur">耗时</h4><div class="badge-txt" aria-labelledby="kv-dur">${e.durationMs}ms${e.durationMs > SLOW_MS ? ' <span style="color:#d93025">⚠ 慢</span>' : e.durationMs > MID_MS ? ' <span style="color:#b06000">偏慢</span>' : ""}</div></div>` : "")}
+    ${(e.durationMs ? `<div class="kv"><h4 id="kv-dur">耗时</h4><div class="badge-txt" aria-labelledby="kv-dur">${e.durationMs}ms${e.durationMs > SLOW_MS ? ' <span style="color:var(--ui-error)">⚠ 慢</span>' : e.durationMs > MID_MS ? ' <span style="color:var(--ui-warning)">偏慢</span>' : ""}</div></div>` : "")}
     ${/* durationMs 裸拼同列表: 引擎保证数字, 威胁模型见 renderList 耗时构造区注释(v1.0.60) */ ""}
-    ${dynInfo ? `<div class="kv"><h4 id="kv-dyn">动态字段</h4><div class="badge-txt" style="color:#b06000" aria-labelledby="kv-dyn">已识别 ${dynInfo.dynamics.length} 处(导出 JMX 时参数化)</div></div>` : ""}
+    ${dynInfo ? `<div class="kv"><h4 id="kv-dyn">动态字段</h4><div class="badge-txt" style="color:var(--ui-warning)" aria-labelledby="kv-dyn">已识别 ${dynInfo.dynamics.length} 处(导出 JMX 时参数化)</div></div>` : ""}
     <div class="kv"><h4>业务头(Cookie 除外, 每行 k: v)</h4><textarea id="dHeaders" aria-label="业务头, 每行一个 k: v, 可编辑后重放">${escHtml(bizHeaders || "(无)")}</textarea></div>
     <div class="kv"><h4>请求体(可编辑后重放)</h4><textarea id="dBody" aria-label="请求体, 可编辑后重放">${escHtml(e.body || "")}</textarea></div>
     <div class="kv">
@@ -1109,7 +1109,7 @@ function renderChainPreview() {
       const t = entries.find((x) => x.id === c.toId);
       const fName = f ? `${f.method} ${f.path}` : `#${c.from + 1}`;
       const tName = t ? `${t.method} ${t.path}` : `#${c.to + 1}`;
-      const originTag = c.origin === "corr" ? ` <span style="color:#188038" title="自动关联值溯源合成(非 AI)">🔗⚡</span>` : "";
+      const originTag = c.origin === "corr" ? ` <span style="color:var(--ui-success)" title="自动关联值溯源合成(非 AI)">🔗⚡</span>` : "";
       return `· ${escHtml(fName)} 的 ${escHtml(c.fromJsonPath || "响应")} → ${escHtml(tName)} 的 ${escHtml(c.toParam)}  = ${escHtml(c.var)}${originTag}` +
         (c.value ? `  (录制值: ${escHtml(String(c.value).slice(0, 40))})` : "");
     }).join("\n") + `\n\n重放/链路重放/导出 JMX 自动应用: 提取器取上游 live 值 + 下游参数替换。`;
@@ -1394,25 +1394,25 @@ function renderCookie() {
   const tbl = $("tbl");
   tbl.innerHTML = "";
   if (!has) {
-    tbl.innerHTML = `<tr><td colspan="2" class="empty-line" style="color:#999;padding:12px">未捕获到 Cookie —— 先在浏览器登录目标系统。</td></tr>`;
+    tbl.innerHTML = `<tr><td colspan="2" class="empty-line" style="color:var(--ui-muted);padding:12px">未捕获到 Cookie —— 先在浏览器登录目标系统。</td></tr>`;
     return;
   }
   // 表头行: 读屏按 th+scope 做列导航(读单元格前播报列名), 裸 td 列名信息全丢
   tbl.innerHTML = `<thead><tr><th scope="col" style="text-align:left">名称</th><th scope="col" style="text-align:left">值</th></tr></thead>`;
   if (!shown.length) {
-    tbl.innerHTML += `<tr><td colspan="2" class="empty-line" style="color:#999;padding:12px">没有 Cookie 名含「${escHtml(kw)}」—— 清空搜索词看全部 ${cookies.length} 个。</td></tr>`;
+    tbl.innerHTML += `<tr><td colspan="2" class="empty-line" style="color:var(--ui-muted);padding:12px">没有 Cookie 名含「${escHtml(kw)}」—— 清空搜索词看全部 ${cookies.length} 个。</td></tr>`;
     return;
   }
   for (const c of shown.slice(0, 50)) {
     const tr = document.createElement("tr");
     // value 必须过 escHtml: cookie value 是目标站任意可控的(恶意站可 set <svg/onload=..>
     // 形态), short() 只截断不消毒 —— 21 字符的完整 payload 恰好挤进 24 字符阈值, 切勿裸拼。
-    tr.innerHTML = `<td class="n">${escHtml(c.name)}</td><td>${escHtml(short(c.value))}${c.httpOnly ? ' <span style="color:#d93025">H</span>' : ""}</td>`;
+    tr.innerHTML = `<td class="n">${escHtml(c.name)}</td><td>${escHtml(short(c.value))}${c.httpOnly ? ' <span style="color:var(--ui-error)">H</span>' : ""}</td>`;
     tbl.appendChild(tr);
   }
   if (shown.length > 50) {
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td colspan="2" style="color:#999">… 还有 ${shown.length - 50} 个</td>`;
+    tr.innerHTML = `<td colspan="2" style="color:var(--ui-muted)">… 还有 ${shown.length - 50} 个</td>`;
     tbl.appendChild(tr);
   }
 }
@@ -2038,15 +2038,15 @@ function renderConsoleLog() {
     box.innerHTML = logCache.length ? '<div class="empty" style="padding:16px">没有匹配的日志</div>' : "";
     return;
   }
-  const COLOR = { error: "#c62828", warn: "#c8871a", log: "#333", info: "#1565c0", debug: "#777" };
+  const COLOR = { error: "var(--ui-error)", warn: "var(--ui-warning)", log: "var(--ui-text)", info: "var(--ui-focus)", debug: "var(--ui-muted)" };
   // 只渲染最后 500 条(缓冲上限), innerHTML 一次成型 —— 逐条 appendChild 在
   // 500 条 × 2s 轮询下会造成明显卡顿
   box.innerHTML = rows.slice(-500).map((e) => {
-    const c = COLOR[e.level] || "#333";
-    return `<div style="padding:2px 0;border-bottom:1px solid #f0f0f0;color:${c};word-break:break-all">`
-      + `<span style="color:#999;font-size:10px">${escHtml((e.ts || "").slice(11, 19))}</span> `
+    const c = COLOR[e.level] || "var(--ui-text)";
+    return `<div style="padding:2px 0;border-bottom:1px solid var(--ui-line);color:${c};word-break:break-all">`
+      + `<span style="color:var(--ui-muted);font-size:10px">${escHtml((e.ts || "").slice(11, 19))}</span> `
       + `<b>[${escHtml(e.level)}]</b> ${escHtml(e.text)}`
-      + (e.src ? ` <span style="color:#999;font-size:10px">${escHtml(e.src)}</span>` : "")
+      + (e.src ? ` <span style="color:var(--ui-muted);font-size:10px">${escHtml(e.src)}</span>` : "")
       + "</div>";
   }).join("");
 }
@@ -2087,7 +2087,7 @@ async function pageDispatch(method, params) {
 function pgStatus(msg, cls) {
   const el = $("pgMsg");
   el.textContent = msg;
-  el.style.color = cls === "err" ? "#c62828" : cls === "ok" ? "#2e7d32" : "";
+  el.style.color = cls === "err" ? "var(--ui-error)" : cls === "ok" ? "var(--ui-success)" : "";
 }
 
 $("pgShot").onclick = async () => {
@@ -2100,7 +2100,7 @@ $("pgShot").onclick = async () => {
     img.src = r.dataUrl;
     img.alt = "当前页面截图";
     // 侧栏窄, 宽度铺满即可读; 点击可看原尺寸(新窗口打开 data URL)
-    img.style.cssText = "width:100%;border:1px solid #eee;border-radius:4px;cursor:zoom-in";
+    img.style.cssText = "width:100%;border:1px solid var(--ui-line);border-radius:4px;cursor:zoom-in";
     img.onclick = () => window.open(r.dataUrl, "_blank");
     $("pgBody").appendChild(img);
     pgStatus("✓ 截图完成", "ok");

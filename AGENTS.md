@@ -41,9 +41,9 @@
    → "全录"由 `test/check_record_all.js` 钉住（状态码/mime/空响应/超长体全入库，
    仅 loadingFailed 与非授权域不入库）；时间序由 `check_engine_edge.js` 场景 1 钉住。
 
-## 2. 验证纪律（本仓库 CI = 本地 node，因为没有 Actions）
+## 2. 验证纪律（GitHub Actions 离线回归）
 
-- **完成态定义 = `node test/run_all.js` 全绿(90/90)**。这是唯一回归门禁。
+- **完整回归门禁 = `node test/run_all.js` 全绿(90/90)**。GitHub Actions 另跑零依赖的录制引擎与界面关键回归，不能代替完整门禁。
   改动收尾必须跑它；失败只修根因，不许跳过失败项。
 - **跨平台铁律**（v1.1.5 起）：测试禁止 shell 出去调 `bash`（Windows PATH 只有 git.exe 时
   `spawnSync bash ENOENT` 会让整片套件环境性假红）；外部解释器统一走 `test/lib/toolchain.js`
@@ -100,7 +100,7 @@
   不算违规; 反过来 tag 高于 manifest 一定是错的(发了个代码里不存在的版本)。
 - 创建 Release 时**不要传 `target_commitish`** —— tag 已存在时 GitHub 会以 422
   `invalid target_commitish` 拒绝(与是否匹配无关), 这是踩过的坑。
-- 仓库无 Actions, 等价门禁是 `node test/run_all.js` 全绿(见 §2)。
+- Actions 的离线关键回归不代替 `node test/run_all.js` 完整门禁(见 §2)。
 
 ## 5. Ask first(先问再做)
 

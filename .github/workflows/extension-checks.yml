@@ -1,0 +1,36 @@
+name: Extension checks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extension-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-regression:
+    name: Offline extension regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+      - name: Recording engine, including UTF-8 quota accounting
+        run: |
+          node test/check_engine_edge.js
+          node test/check_engine_invariants.js
+          node test/check_engine_resilience.js
+      - name: UI wiring and keyboard accessibility
+        run: |
+          node test/check_ui_wiring.js
+          node test/check_aria.js
+          node test/scan_conflicts.js

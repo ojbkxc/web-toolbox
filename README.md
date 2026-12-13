@@ -90,6 +90,8 @@
 
 ## 模块
 
+弹窗、侧栏和配置页共用简洁的明暗主题，跟随系统外观；窄窗口下配置改用单列，原有操作及域名权限不变。
+
 | 模块 | 入口 | 功能 | vs BlazeMeter |
 |---|---|---|---|
 | **Cookie 桥** | 侧栏「Cookie」页 | 一键导出当前站点全量 Cookie(含 httpOnly)。三种格式:Playwright storage_state(即 `.ics_state.json` 同构)、curl header 串、原始 JSON;均可下载或一键复制;支持按名搜索 | BlazeMeter 无此功能 |

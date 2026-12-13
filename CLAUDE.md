@@ -56,7 +56,7 @@ node test/check_xxx.js    # 单跑某个
 ## 常见问题
 
 ### Q: 为什么没有 GitHub Actions CI？
-A: 纯 JS 零依赖扩展，node 走查在本机 30 秒跑完 90 项(含桥接层)，本地 `test/run_all.js` 就是 CI。
+A: 纯 JS 零依赖扩展，node 走查在本机 30 秒跑完 90 项(含桥接层)，GitHub Actions 跑零依赖的关键回归，`test/run_all.js` 保留为完整回归入口。
 
 ### Q: 怎么手动冒烟？
 A: `chrome://extensions` 重新加载扩展 → 配置一个域名 → 录制 → 侧栏过滤/导出，走一遍核心链路。

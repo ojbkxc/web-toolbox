@@ -222,4 +222,33 @@ assert(src.includes('ann.textContent = `已选中 ${sel.method}'), 'a51. select(
 }
 
 console.log('');
+// 轻量主题不应让深色模式下的焦点、CTA 或告警变得不可见。
+{
+  const css = fs.readFileSync(ROOT + '/theme.css', 'utf8');
+  for (const [label, doc] of [['启动器', popHtml], ['侧栏', html], ['配置', optHtml]]) {
+    assert(doc.includes('href="../theme.css"') && /name="viewport"[^>]*width=device-width/.test(doc), label + '接入共享主题及窄屏视口');
+  }
+  for (const id of ['llmUrl', 'llmModel', 'llmKey', 'bridgeUrl', 'bridgeToken']) {
+    assert(new RegExp('<label for="' + id + '">').test(optHtml), '配置字段 ' + id + ' 带可访问标签');
+  }
+  const luminance = hex => {
+    const c = hex.match(/.{2}/g).map(v => parseInt(v, 16) / 255)
+      .map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
+    return c[0] * .2126 + c[1] * .7152 + c[2] * .0722;
+  };
+  const palettes = [...css.matchAll(/:root\s*\{([^{}]+)\}/g)];
+  assert(palettes.length === 2 && css.includes('(prefers-color-scheme: dark)') && /:focus-visible[^{]*\{\s*outline: 2px/.test(css),
+    '明暗主题均有清晰键盘焦点');
+  for (const [, body] of palettes) {
+    const tokens = Object.fromEntries([...body.matchAll(/--ui-([a-z-]+): #([0-9a-f]{6});/g)].map(([, k, hex]) => [k, hex]));
+    for (const [fg, bg, threshold] of [
+      ['text', 'bg', 4.5], ['muted', 'surface', 4.5], ['on-primary', 'primary', 4.5],
+      ['error', 'error-bg', 4.5], ['warning', 'warning-bg', 4.5], ['focus', 'bg', 3],
+    ]) {
+      const levels = [luminance(tokens[fg]), luminance(tokens[bg])].sort((a, b) => b - a);
+      assert((levels[0] + .05) / (levels[1] + .05) >= threshold, fg + '/' + bg + ' 对比度 ≥ ' + threshold);
+    }
+  }
+}
+
 console.log('=== aria 契约 PASS ===');

@@ -55,7 +55,7 @@ function syncExportButtons() {
   }
   if (!show && !harvestCorrupt) return;
   $("expCount").textContent = harvestCorrupt ? "⚠ 录制数据损坏, 已隔离(开侧栏看详情)" : entryCount;
-  $("expCount").style.color = harvestCorrupt ? "#b06000" : "";
+  $("expCount").style.color = harvestCorrupt ? "var(--ui-warning)" : "";
 }
 
 async function refreshSafe() {
@@ -216,7 +216,7 @@ async function quickExport(fmts) {
 function setExpNote(text, cls) {
   const el = $("expCount");
   el.textContent = text;
-  el.style.color = cls === "err" ? "#d93025" : cls === "ok" ? "#188038" : "";
+  el.style.color = cls === "err" ? "var(--ui-error)" : cls === "ok" ? "var(--ui-success)" : "";
   // 无 clearTimeout 守卫是有意的: 快速连点导出排多个 3s 定时器, 每个 refresh 幂等,
   // 重复还原成条数无副作用; popup 关闭时 Chrome 静默销毁全部定时器, 无泄漏面。
   // 走 refreshSafe: setTimeout 回调里 refresh 的 rejection 无人接。

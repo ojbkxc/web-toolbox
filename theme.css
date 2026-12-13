@@ -1,0 +1,51 @@
+/* Shared extension UI. Use accents for actions and semantic colors for status. */
+:root {
+  color-scheme: light;
+  --ui-bg: #ffffff;
+  --ui-surface: #f7f7f7;
+  --ui-hover: #f2f2f2;
+  --ui-selected: #ededed;
+  --ui-line: #dedede;
+  --ui-input-line: #bcbcbc;
+  --ui-text: #171717;
+  --ui-muted: #595959;
+  --ui-primary: #242424;
+  --ui-on-primary: #ffffff;
+  --ui-focus: #315bd2;
+  --ui-error: #a52820;
+  --ui-error-bg: #fbe9e7;
+  --ui-success: #166534;
+  --ui-warning: #794600;
+  --ui-warning-bg: #fff3d8;
+  --ui-warning-line: #d8b15d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ui-bg: #212121;
+    --ui-surface: #262626;
+    --ui-hover: #303030;
+    --ui-selected: #383838;
+    --ui-line: #444444;
+    --ui-input-line: #777777;
+    --ui-text: #f5f5f5;
+    --ui-muted: #bdbdbd;
+    --ui-primary: #f2f2f2;
+    --ui-on-primary: #171717;
+    --ui-focus: #9cb9ff;
+    --ui-error: #ffaaa4;
+    --ui-error-bg: #492a28;
+    --ui-success: #95d5a4;
+    --ui-warning: #efc277;
+    --ui-warning-bg: #49371d;
+    --ui-warning-line: #876736;
+  }
+}
+
+body { background: var(--ui-bg); color: var(--ui-text); }
+button, input, select, textarea { color: inherit; }
+:where(button, input, select, textarea, [role="button"], a):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}

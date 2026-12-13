@@ -9,7 +9,9 @@ node test/run_all.js          # 全量 90 项(含仓库根 test_regression / moc
 node test/check_xxx.js        # 单跑一个
 ```
 
-全绿退出码 0;失败列出文件名与尾部输出。零依赖,只需 node。
+全绿退出码 0;失败列出文件名与尾部输出。扩展套件只需 Node.js；桥接层套件还需要桥接层依赖。
+
+GitHub Actions 的 [Extension checks](../.github/workflows/extension-checks.yml) 在 `main` 推送后运行，也可手动触发。它只跑离线的录制引擎（含 UTF-8 配额）、界面接线、键盘可达性和脚本冲突检查；不启动浏览器、不安装项目依赖、不发布，不代替完整回归。
 
 ## 覆盖清单
 
