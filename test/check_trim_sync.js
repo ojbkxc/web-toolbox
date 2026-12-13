@@ -18,7 +18,7 @@ function makeSandbox() {
       _listeners: {},
       addEventListener(ev, fn) { (this._listeners[ev] = this._listeners[ev] || []).push(fn); },
       dispatchEvent(ev) { for (const fn of (this._listeners[ev] || [])) fn(); },
-      setAttribute(k, v) { this[k === "aria-label" ? "ariaLabel" : k] = v; }, appendChild() {}, insertBefore() {}, querySelector() { return mkEl(id + '_q'); }, querySelectorAll() { return []; }, scrollIntoView() {}, onclick: null };
+      setAttribute(k, v) { this[k === "aria-label" ? "ariaLabel" : k] = v; }, removeAttribute(k) { delete this[k]; }, focus() { this.focused = true; }, appendChild() {}, insertBefore() {}, querySelector() { return mkEl(id + '_q'); }, querySelectorAll() { return []; }, scrollIntoView() {}, onclick: null };
     elements.set(id, el); return el; };
   const documentObj = { getElementById: (id) => mkEl(id), createElement: () => mkEl('a' + Math.random()), createDocumentFragment: () => mkEl('f'), createTextNode: (t) => ({ textContent: t }), querySelectorAll() { return []; }, body: mkEl('body') };
   const chromeStub = {
@@ -288,6 +288,35 @@ const assert = (cond, msg) => { if (!cond) { console.log('FAIL: ' + msg); proces
     setup(); vm.runInContext('pickMode = false; pickIds.clear(); setFilter("")', sb);
     vm.runInContext('select("r2"); setFilter("order")', sb); await run();
     assert(paths().join(',') === 'create,pay,list', '4e. filter∩trim 起点被滤掉 findIndex=-1 不裁(3 条): ' + paths().join(','));
+    // 从真实工作流继续导出，按实际下载项目核对筛选、勾选、裁剪与净化四种口径。
+    const doc = sb.document;
+    const tabs = ["rec", "exp"].map((id) => {
+      const el = doc.getElementById(`tabTest-${id}`);
+      el.dataset.tab = id;
+      return el;
+    });
+    doc.querySelectorAll = (selector) => selector === ".tab" ? tabs : [];
+    vm.runInContext('activate(document.querySelectorAll(".tab")[0]); setState(REC_ON)', sb);
+    assert(elements.get('flowRecord')['aria-current'] === 'step' && elements.get('flowNext').hidden,
+      '4f. 录制中显示录制步骤，隐藏继续按钮');
+    vm.runInContext('setState(REC_IDLE); togglePickMode(); ["r1","r2","r4"].forEach(id => togglePick(id)); select("r2")', sb);
+    assert(elements.get('flowOrganize')['aria-current'] === 'step' && !elements.get('flowRecord')['aria-current'],
+      '4g. 停录后只标记整理步骤');
+    assert(elements.get('flowScope').textContent === '已录 5 条 · 筛选可见 3 条 · 勾选 3 条',
+      '4h. 跨步骤同时展示三种计数（含过滤外仍勾选的条目）');
+    elements.get('fmtJmx').checked = true;
+    doc.getElementById('flowNext').onclick();
+    assert(elements.get('flowExport')['aria-current'] === 'step' && tabs[1].focused,
+      '4i. 整理完成跳到导出并接续键盘焦点');
+    assert(elements.get('btnSave').textContent === '导出原始 2 条 / 脚本 1 条'
+      && elements.get('exportReview').textContent.includes('JSONL 2 条 · JMX 1 条'),
+      '4j. 勾选优先、起点裁剪、静态资源净化后按格式预览');
+    await run();
+    assert(paths().join(',') === 'app.js,pay' && (dl[1].d.match(/<HTTPSamplerProxy /g) || []).length === 1,
+      '4k. 实际 JSONL 和 JMX 条数与按钮和预览一致');
+    doc.getElementById('flowNext').onclick();
+    assert(elements.get('flowOrganize')['aria-current'] === 'step' && elements.get('q').focused,
+      '4l. 返回整理焦点进入筛选框，保留筛选和勾选');
   }
   // 场景 5: AI 链注入回执端到端(v1.0.65, #159 方向①) —— runChainReplay 里
   // injector.report() 的 applied/missing 拼进 chainOut.innerHTML(receiptNote),

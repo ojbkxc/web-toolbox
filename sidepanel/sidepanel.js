@@ -32,6 +32,7 @@ const SLOW_MS = 3000, MID_MS = 1000;
 // ---------- 状态徽章 + 录制控制 ----------
 const REC_IDLE = "idle", REC_ON = "recording", REC_PAUSED = "paused";
 let recState = REC_IDLE;
+let activePanel = "rec";
 
 function setState(st) {
   recState = st;
@@ -53,6 +54,7 @@ function setState(st) {
   // (此前旧数据一直躺着, 用户不知道要先停+清才能重录)。idle 时不需要(直接 ● Record 即可)。
   $("btnRerecord").style.display = (st === REC_ON || st === REC_PAUSED) ? "" : "none";
   $("btnStop").style.display = st === REC_ON || st === REC_PAUSED ? "" : "none";
+  updateWorkflow();
 }
 
 // ---------- Tab 切换 ----------
@@ -70,6 +72,8 @@ function activate(t) {
   t.setAttribute("aria-selected", "true");
   t.setAttribute("tabindex", "0");
   $("pg" + t.dataset.tab[0].toUpperCase() + t.dataset.tab.slice(1)).classList.add("active");
+  activePanel = t.dataset.tab;
+  updateScopeHint();
   if (t.dataset.tab === "ck") loadCookiesForActiveTab();
   if (t.dataset.tab === "log") { loadConsoleLog(); startLogPolling(); } else { stopLogPolling(); }
 }
@@ -94,6 +98,33 @@ document.querySelectorAll(".tab").forEach((t) => {
   };
 });
 
+// 录制与整理共用列表工作台, 不改现有标签页和方向键契约。
+function updateWorkflow() {
+  const step = activePanel === "exp" ? "flowExport"
+    : activePanel !== "rec" ? "" : recState === REC_IDLE && entries.length ? "flowOrganize" : "flowRecord";
+  $("workflow").hidden = !step;
+  for (const id of ["flowRecord", "flowOrganize", "flowExport"]) {
+    if (id === step) $(id).setAttribute("aria-current", "step");
+    else $(id).removeAttribute?.("aria-current");
+  }
+  $("btnStart").classList.toggle("primary", step !== "flowOrganize");
+  $("flowDomains").hidden = step !== "flowRecord";
+  const next = $("flowNext");
+  const ready = step === "flowOrganize" || (step === "flowExport" && entries.length > 0);
+  next.hidden = !ready;
+  next.textContent = step === "flowExport" ? "返回整理" : "整理完成，去导出";
+}
+$("flowNext").onclick = () => {
+  const goExport = activePanel === "rec" && recState === REC_IDLE && entries.length > 0;
+  const destination = goExport ? "exp" : activePanel === "exp" ? "rec" : null;
+  if (!destination) return;
+  const tab = [...document.querySelectorAll(".tab")].find((t) => t.dataset.tab === destination);
+  if (!tab) return;
+  activate(tab);
+  if (goExport) tab.focus();
+  else $("q").focus();
+};
+
 // ---------- 活动 tab ----------
 async function currentTab() {
   const [t] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -109,7 +140,7 @@ async function refreshState() {
       st = (info.recState === REC_ON || info.recState === REC_PAUSED) ? info.recState : REC_IDLE;
       const n = info.count || 0;
       $("tabRecN").textContent = n ? ` ${n}` : "";
-      $("expCount").textContent = n;
+      $("flowDomains").textContent = Array.isArray(info.domains) ? ` · 已配置 ${info.domains.length} 个域名` : "";
       updateEmptyHint(info); // "录不上"的空态直接写明原因
       updateUnmatchedHint(info); // 部分录到但有域被过滤 → 列表上方提示(诊断盲区修复)
     }
@@ -201,7 +232,6 @@ function matchFilter(e) {
 function visibleEntries() { return entries.filter(matchFilter); }
 function setFilter(q) {
   filterKw = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  updateScopeHint();
   renderList();
 }
 
@@ -339,7 +369,7 @@ function renderList() {
   const vis = visibleEntries();
   $("tabRecN").textContent = entries.length ? ` ${entries.length}` : "";
   $("visN").textContent = filterKw.length ? `可见 ${vis.length}/${entries.length}` : "";
-  $("visCount").textContent = vis.length;
+  updateScopeHint(vis);
   if (!entries.length) {
     list.innerHTML = `<div class="empty">${emptyHint}</div>`;
     detail.innerHTML = `<div class="empty">← 点一条请求看详情</div>`;
@@ -485,9 +515,13 @@ function exportSet() {
   if (pickMode && pickIds.size) return entries.filter((e) => pickIds.has(e.id));
   return visibleEntries();
 }
-function updateScopeHint() {
-  const scope = pickMode && pickIds.size ? `勾选 ${pickIds.size} 条` : `可见 ${visibleEntries().length} 条`;
-  $("expScope").innerHTML = `已录 <b>${entries.length}</b> 条 · 可见 <b>${visibleEntries().length}</b> 条 → 导出/关联/AI 取<b>${scope}</b>。格式:`;
+function updateScopeHint(visible = visibleEntries()) {
+  const picked = pickMode && pickIds.size ? entries.filter((e) => pickIds.has(e.id)).length : 0;
+  const scope = picked ? `勾选 ${picked} 条` : `可见 ${visible.length} 条`;
+  $("expScope").innerHTML = `已录 <b>${entries.length}</b> 条 · 筛选可见 <b>${visible.length}</b> 条 · 勾选 <b>${picked}</b> 条 → 分析取<b>${scope}</b>。格式:`;
+  $("flowScope").textContent = `已录 ${entries.length} 条 · 筛选可见 ${visible.length} 条 · 勾选 ${picked} 条`;
+  updateWorkflow();
+  if (activePanel === "exp") updateExportReview();
 }
 $("btnPick").onclick = togglePickMode;
 $("btnPickAll").onclick = togglePickAll;
@@ -579,6 +613,7 @@ function trimState(selected, exportList) {
 
 // 起点裁剪提示: 选中一条时显示 trimHint(从这条开始导), 取消选中隐藏
 function updateTrimUi() {
+  if (activePanel === "exp") updateExportReview();
   const el = $("trimHint");
   if (!el) return;
   const e = entries.find((x) => x.id === selectedId);
@@ -1463,29 +1498,50 @@ async function copyText(text) {
 (function initFmtCards() {
   for (const c of document.querySelectorAll(".wz-fmt")) {
     const cb = c.querySelector("input");
-    cb.addEventListener("change", () => c.classList.toggle("checked", cb.checked));
+    cb.addEventListener("change", () => {
+      c.classList.toggle("checked", cb.checked);
+      updateExportReview();
+    });
   }
 })();
 
+function selectedExportFormats() {
+  return ["jsonl", "har", "jmx", "py"].filter((f) =>
+    $("fmt" + f[0].toUpperCase() + f.slice(1))?.checked);
+}
+
+// 预览与保存共用清单, 避免勾选、起点裁剪及格式净化分别算出不同条数。
+function exportPlan(fmts) {
+  const vis = exportSet();
+  const sel = entries.find((x) => x.id === selectedId) || null;
+  const index = trimState(sel, vis).active ? vis.findIndex((x) => x.id === selectedId) : 0;
+  const outSet = index > 0 ? vis.slice(index) : vis;
+  const clean = fmts.some((f) => f === "jmx" || f === "py") ? filterSkippable(outSet) : null;
+  return { outSet, clean };
+}
+
+function updateExportReview() {
+  const fmts = selectedExportFormats();
+  const { outSet, clean } = exportPlan(fmts);
+  const raw = fmts.some((f) => f === "jsonl" || f === "har");
+  const split = raw && clean && clean.dropped > 0;
+  const mainCount = raw || !clean ? outSet.length : clean.entries.length;
+  $("btnSave").textContent = split
+    ? `导出原始 ${mainCount} 条 / 脚本 ${clean.entries.length} 条`
+    : `导出 ${mainCount} 条`;
+  $("exportReview").textContent = fmts.length
+    ? `本次预计：${fmts.map((f) => `${f.toUpperCase()} ${f === "jmx" || f === "py" ? clean.entries.length : outSet.length} 条`).join(" · ")}。` +
+      (clean?.dropped ? ` 脚本格式排除 ${clean.dropped} 条预检、静态资源或流式连接。` : "") +
+      " 导出不等于脱敏，分享前请检查敏感字段。"
+    : "请选择至少一种导出格式。";
+}
+
 $("btnSave").onclick = async () => {
-  const fmts = [];
-  if ($("fmtJsonl").checked) fmts.push("jsonl");
-  if ($("fmtHar").checked) fmts.push("har");
-  if ($("fmtJmx").checked) fmts.push("jmx");
-  if ($("fmtPy").checked) fmts.push("py");
+  const fmts = selectedExportFormats();
   if (!fmts.length) { setStatus("至少勾选一种格式", "err"); return; }
   if (!entries.length) { setStatus("没有录制数据", "err"); return; }
-  const vis = exportSet(); // 导出集: 勾选优先, 否则可见集
-  if (!vis.length) { setStatus("导出集为空(没勾条目? 过滤词全滤掉?)", "err"); return; }
-  // 起点裁剪: 与 UI 提示同源判定(trimState), 避免"提示说裁/实际不裁"或反之
-  let outSet = vis;
-  {
-    const sel = entries.find((x) => x.id === selectedId) || null;
-    if (trimState(sel, vis).active) {
-      const idx = vis.findIndex((x) => x.id === selectedId);
-      if (idx > 0) outSet = vis.slice(idx);
-    }
-  }
+  const { outSet, clean } = exportPlan(fmts);
+  if (!outSet.length) { setStatus("导出集为空(没勾条目? 过滤词全滤掉?)", "err"); return; }
   const out = [];
   const errs = [];
   let cleanDropped = 0; // jmx/py 净化剔除数(与 outSet 比, 透明提示)
@@ -1497,7 +1553,7 @@ $("btnSave").onclick = async () => {
       if (f === "jmx" || f === "py") {
         // 可执行格式自动剔除预检/静态资源/SSE(压测脚本里这些只是采样器噪音);
         // 数据格式(JSONL/HAR)保真不动。剔除数透明提示, 不静默改集。
-        const { entries: cleanSet, dropped } = filterSkippable(outSet);
+        const { entries: cleanSet, dropped } = clean;
         cleanDropped = Math.max(cleanDropped, dropped);
         if (f === "jmx") {
           // JMX 导出集: 依赖链(applyAiChainToJmx)应用 + CSV 数据驱动列收集。

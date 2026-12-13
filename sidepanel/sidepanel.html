@@ -31,10 +31,18 @@
   .ctl button:disabled { opacity: .45; cursor: default; }
 
   /* Tab 条 */
-  .tabs { display: flex; gap: 3px; padding: 6px 10px; overflow-x: auto; border-bottom: 1px solid var(--ui-line); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 3px; padding: 6px 10px; border-bottom: 1px solid var(--ui-line); }
   .tab { border: none; background: none; padding: 6px 12px; font-size: 12px; font-weight: 600; color: var(--ui-muted); cursor: pointer; border-radius: 999px; white-space: nowrap; }
   .tab.active { color: var(--ui-text); background: var(--ui-selected); }
   .tab .n:not(:empty) { margin-inline-start: 4px; color: var(--ui-text); font-size: 11px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 7px 10px; border-bottom: 1px solid var(--ui-line); }
+  .flow[hidden], .flow [hidden] { display: none; }
+  .flow-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; color: var(--ui-muted); }
+  .flow-steps [aria-current=step] { color: var(--ui-text); font-weight: 700; }
+  .flow-scope { width: 100%; color: var(--ui-muted); }
+  .export-review { color: var(--ui-text); overflow-wrap: anywhere; }
+  .export-discard { padding-top: 6px; border-top: 1px solid var(--ui-line); }
 
   .pages { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .page { display: none; flex-direction: column; flex: 1; min-height: 0; }
@@ -144,6 +152,16 @@
     <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="pgPage" data-tab="page">页面</button>
   </div>
 
+  <div class="flow" id="workflow" aria-label="录制到导出流程">
+    <ol class="flow-steps">
+      <li id="flowRecord" aria-current="step">1 录制</li>
+      <li id="flowOrganize">2 整理</li>
+      <li id="flowExport">3 导出</li>
+    </ol>
+    <button class="btn pri" id="flowNext" type="button" hidden></button>
+    <div class="flow-scope"><span id="flowScope">已录 0 条 · 筛选可见 0 条 · 勾选 0 条</span><span id="flowDomains"></span></div>
+  </div>
+
   <div class="pages">
     <!-- 录制页 -->
     <div class="page active" id="pgRec" role="tabpanel" aria-label="录制">
@@ -179,7 +197,8 @@
     <!-- 导出页 -->
     <div class="page" id="pgExp" role="tabpanel" aria-label="导出">
       <div class="exp">
-        <div class="hint" id="expScope">已录 <b id="expCount">0</b> 条 · 可见 <b id="visCount">0</b> 条 → 导出/关联/AI 取<b>可见集</b>。格式:</div>
+        <div class="hint" id="expScope">已录 <b>0</b> 条 · 筛选可见 <b>0</b> 条 · 勾选 <b>0</b> 条 → 分析取<b>可见 0 条</b>。格式:</div>
+        <p class="hint export-review" id="exportReview">选择要导出的格式，查看范围和数据保留情况。</p>
         <div class="wz-fmts">
           <label class="wz-fmt" data-fmt="jsonl"><input type="checkbox" id="fmtJsonl"><div><div class="t">JSONL</div><div class="s">喂 AI / 工具链</div></div></label>
           <label class="wz-fmt checked" data-fmt="har"><input type="checkbox" id="fmtHar" checked><div><div class="t">HAR</div><div class="s">通用流量格式</div></div></label>
@@ -203,7 +222,6 @@
         </div>
         <div class="row">
           <button class="btn pri" id="btnSave" title="按勾选格式导出到浏览器下载目录">💾 保存</button>
-          <button class="btn" id="btnDiscard" title="清空全部录制(不可恢复)">🗑 丢弃</button>
           <button class="btn" id="btnAiReport" title="AI 分析当前导出集, 输出流量报告(Markdown)">🤖 报告</button>
           <button class="btn" id="btnAiChain" title="AI 找跨接口参数传递(如 A 的 orderId 是 B 的入参), 重放/JMX 自动注入; 已有链时点击查看明细">🔗 建链</button>
           <button class="btn" id="btnAiDoc" title="AI 生成接口文档(Markdown)">📄 文档</button>
@@ -215,6 +233,9 @@
           <label style="font-size:11px;color:var(--ui-muted);white-space:nowrap" title="全部 AI 技能: 基础(报告/建链/文档/断言/诊断) + 高阶(冒烟解读/契约判定/接口清单/敏感扫描/会话特征)">🤖 技能</label>
           <select id="skillSel" title="选择要执行的 AI 技能(下拉里各选项的悬停提示有完整描述)" style="flex:1;min-width:0;padding:4px 7px;border:1px solid var(--ui-input-line);border-radius:4px;font-size:11px"></select>
           <button class="btn pri" id="btnRunSkill" title="用选中的技能分析当前导出集(勾选优先, 否则可见集)">▶ 执行</button>
+        </div>
+        <div class="row export-discard">
+          <button class="btn" id="btnDiscard" title="清空全部录制(不可恢复)">🗑 丢弃全部录制</button>
         </div>
         <div class="status" id="expMsg" role="status" aria-live="polite"></div>
         <!-- expOut 不挂 aria-live: 内容是 AI 报告全文(可达数 KB), 挂 live 读屏会整篇播报轰炸;

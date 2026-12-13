@@ -55,7 +55,8 @@ const mkCbCard = (i) => {
   return { querySelector: () => cb, classList: { toggle: (cls, on) => toggleCalls2.push([i, cls, on]) } };
 };
 const cards2 = [mkCbCard(0), mkCbCard(1)];
-const sb2 = { document: { querySelectorAll: () => cards2 } };
+let reviewCalls = 0;
+const sb2 = { document: { querySelectorAll: () => cards2 }, updateExportReview() { reviewCalls++; } };
 vm.createContext(sb2);
 new vm.Script(fmtSeg[0]).runInContext(sb2);
 // 浏览器语义: 用户点卡片 → label 转发 → checkbox.checked 翻转一次 → change 触发
@@ -65,6 +66,7 @@ cbOf(0).checked = true;  cbs2[0]();  // 勾上 → change → 高亮应加
 cbOf(0).checked = false; cbs2[0]();  // 取消 → change → 高亮应除
 cbOf(1).checked = true;  cbs2[1]();  // 卡片 1 勾上 → 高亮加
 assert(toggleCalls2.length === 3, "A1: 3 次 change 各触发一次高亮同步");
+assert(reviewCalls === 3, "A1: 格式变化同步刷新导出预览");
 assert(toggleCalls2[0][1] === "checked" && toggleCalls2[0][2] === true, "A1: 勾选 → 高亮添加(所见即所得)");
 assert(toggleCalls2[1][1] === "checked" && toggleCalls2[1][2] === false, "A1: 取消 → 高亮移除");
 assert(toggleCalls2[2][0] === 1 && toggleCalls2[2][2] === true, "A1: 各卡片独立同步");
