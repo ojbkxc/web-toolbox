@@ -7,12 +7,16 @@ const $llmUrl = document.getElementById("llmUrl");
 const $llmModel = document.getElementById("llmModel");
 const $llmKey = document.getElementById("llmKey");
 const $llmMsg = document.getElementById("llmMsg");
+const $llmTestMsg = document.getElementById("llmTestMsg");
+const $testLlm = document.getElementById("testLlm");
 const $llmDraftStatus = document.getElementById("llmDraftStatus");
 const $restoreLlm = document.getElementById("restoreLlm");
 const $saveLlm = document.getElementById("saveLlm");
 const llmFields = { url: $llmUrl, model: $llmModel, api_key: $llmKey };
 let savedLlm = null;
 let llmSavePending = false;
+let llmTestPending = false;
+let llmDraftRevision = 0;
 
 let domains = [];
 
@@ -56,10 +60,18 @@ async function loadLlmForm() {
   updateLlmDraftState();
 }
 
+function onLlmDraftChanged() {
+  llmDraftRevision += 1;
+  updateLlmDraftState();
+  if ($llmTestMsg.textContent) {
+    setLlmTestMsg(llmTestPending ? "配置已修改，等待上次测试结束…" : "配置已修改，请重新测试", "");
+  }
+}
+
 function restoreLlmDraft() {
   if (!savedLlm || llmSavePending) return;
   for (const [key, field] of Object.entries(llmFields)) field.value = savedLlm[key];
-  updateLlmDraftState();
+  onLlmDraftChanged();
   setMsg("已恢复上次保存的配置", "ok");
   $llmUrl.focus();
 }
@@ -281,35 +293,60 @@ async function doSaveLlm(config, draft) {
   }
 }
 
+function setLlmTestMsg(text, cls) {
+  $llmTestMsg.textContent = text;
+  $llmTestMsg.className = "msg " + cls;
+}
+
 async function testLlm() {
-  setMsg("测试中…", "");
-  // 测「输入框当前值」而非上次保存的配置 —— callLlm 从 storage 读, 用户改了
-  // 输入框没保存时, 测的是旧地址: 显示 ✓ 却对新配置无证明力(保存后才炸)。
-  // 偏移参数覆盖 model, api_key 走 callLlm 的显式传参。
-  const url = $llmUrl.value.trim();
-  const model = $llmModel.value.trim() || "qwen3.7-plus";
-  const api_key = $llmKey.value.trim();
-  if (!url) { setMsg("✗ 请先填写 API 地址", "err"); return; }
-  // 未授权主机时 fetch 会以 Failed to fetch 结束; 先检查授权, 未授权给指引而非裸错。
+  if (llmTestPending) return;
+  const draft = readLlmDraft();
+  const revision = llmDraftRevision;
+  const url = draft.url.trim();
+  const model = draft.model.trim() || "qwen3.7-plus";
+  const api_key = draft.api_key.trim();
+  if (!url) { setLlmTestMsg("✗ 请先填写 API 地址", "err"); return; }
+  let host = "";
   try {
-    const host = new URL(url).hostname;
-    const granted = await containsOrigin(`http://${host}/*`).catch(() => false)
-      .then(async (h) => h || await containsOrigin(`https://${host}/*`));
-    if (!granted) {
-      setMsg(`✗ 未授权主机 ${host} —— 先点「保存」完成授权(保存即申请该主机的访问权限)`, "err");
-      return;
-    }
+    const parsed = new URL(url);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("协议");
+    host = parsed.hostname;
   } catch {
-    setMsg("✗ API 地址不是合法的 http(s) URL", "err");
+    setLlmTestMsg("✗ API 地址不是合法的 http(s) URL", "err");
     return;
   }
-  const r = await callLlm([
-    { role: "user", content: "回复两个字:收到" },
-  ], { max_tokens: 50, model, apiKey: api_key, urlOverride: url });
-  if (r.ok) {
-    setMsg(`✓ 连通正常,模型回复: ${r.content.trim().slice(0, 20)}`, "ok");
-  } else {
-    setMsg("✗ " + r.error, "err");
+
+  // 单次探测只对发起时的配置有效。仅更新测试区，不覆盖保存反馈。
+  const current = () => revision === llmDraftRevision &&
+    $llmUrl.value.trim() === url &&
+    ($llmModel.value.trim() || "qwen3.7-plus") === model &&
+    $llmKey.value.trim() === api_key;
+  llmTestPending = true;
+  $testLlm.disabled = true;
+  setLlmTestMsg("测试中…", "");
+  try {
+    const granted = await containsOrigin(`http://${host}/*`).catch(() => false)
+      .then(async (hasHttp) => hasHttp || await containsOrigin(`https://${host}/*`));
+    if (!current()) return;
+    if (!granted) {
+      setLlmTestMsg(`✗ 未授权主机 ${host} —— 先点「保存」完成授权(保存即申请该主机的访问权限)`, "err");
+      return;
+    }
+    const r = await callLlm([
+      { role: "user", content: "回复两个字:收到" },
+    ], { max_tokens: 50, model, apiKey: api_key, urlOverride: url });
+    if (!current()) return;
+    if (r.ok) {
+      setLlmTestMsg(`✓ 连通正常,模型回复: ${r.content.trim().slice(0, 20)}`, "ok");
+    } else {
+      setLlmTestMsg("✗ " + r.error, "err");
+    }
+  } catch {
+    if (current()) setLlmTestMsg("✗ 测试未完成，请检查配置后重试", "err");
+  } finally {
+    llmTestPending = false;
+    $testLlm.disabled = false;
+    if (!current()) setLlmTestMsg("配置已修改，请重新测试", "");
   }
 }
 
@@ -378,8 +415,8 @@ $add.onclick = addDomain;
 $input.addEventListener("keydown", (e) => { if (e.key === "Enter") addDomain(); });
 $saveLlm.onclick = saveLlm;
 $restoreLlm.onclick = restoreLlmDraft;
-for (const field of Object.values(llmFields)) field.addEventListener("input", updateLlmDraftState);
-document.getElementById("testLlm").onclick = testLlm;
+for (const field of Object.values(llmFields)) field.addEventListener("input", onLlmDraftChanged);
+$testLlm.onclick = testLlm;
 document.getElementById("saveBridge").onclick = saveBridgeConfig;
 document.getElementById("connectBridge").onclick = testBridge;
 

@@ -259,23 +259,62 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   elements.get('llmKey').value = '';
   sandbox.__fetchUrl = null;
   vm.runInContext('globalThis.fetch = async (u, o) => { __fetchUrl = u; return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: "收到" } }] }) }; }', sandbox);
-  vm.runInContext('testLlm()', sandbox);
+  await vm.runInContext('testLlm()', sandbox);
   await until(() => vm.runInContext('__fetchUrl', sandbox) === 'http://new-host:9000/v1/chat/completions', '测试连接 fetch');
   ok(vm.runInContext('__fetchUrl', sandbox) === 'http://new-host:9000/v1/chat/completions',
     '测试连接用输入框当前 URL: ' + vm.runInContext('__fetchUrl', sandbox));
-  ok(elements.get('llmMsg').textContent.includes('连通正常'), '测试成功提示: ' + elements.get('llmMsg').textContent);
+  ok(elements.get('llmTestMsg').textContent.includes('连通正常'), '测试成功提示: ' + elements.get('llmTestMsg').textContent);
   // 5f. 未授权主机的测试 → 前置指引(不发起 fetch)
   elements.get('llmUrl').value = 'http://unauth-host:9000/v1/chat/completions';
   vm.runInContext('globalThis.fetch = async (u) => { __fetchUrl = u; throw new Error("nf"); }', sandbox);
   vm.runInContext('__fetchUrl = null; testLlm()', sandbox);
-  await until(() => elements.get('llmMsg').textContent.includes('未授权'), '未授权指引');
+  await until(() => elements.get('llmTestMsg').textContent.includes('未授权'), '未授权指引');
   ok(vm.runInContext('__fetchUrl', sandbox) === null, '未授权主机不发起 fetch');
-  ok(elements.get('llmMsg').textContent.includes('未授权'), '未授权指引: ' + elements.get('llmMsg').textContent);
+  ok(elements.get('llmTestMsg').textContent.includes('未授权'), '未授权指引: ' + elements.get('llmTestMsg').textContent);
   // 5g. 空 URL 测试 → 提示填写
   elements.get('llmUrl').value = '';
   vm.runInContext('testLlm()', sandbox);
-  await until(() => elements.get('llmMsg').textContent.includes('请先填写'), '空 URL 提示');
-  ok(elements.get('llmMsg').textContent.includes('请先填写'), '空 URL 测试提示: ' + elements.get('llmMsg').textContent);
+  await until(() => elements.get('llmTestMsg').textContent.includes('请先填写'), '空 URL 提示');
+  ok(elements.get('llmTestMsg').textContent.includes('请先填写'), '空 URL 测试提示: ' + elements.get('llmTestMsg').textContent);
+
+  // 5h. 探测慢响应、连点与保存交错；始终是本地替身，不访问真实端点。
+  const testButton = elements.get('testLlm');
+  const testMsg = elements.get('llmTestMsg');
+  const saveMsg = elements.get('llmMsg');
+  elements.get('llmUrl').value = 'http://new-host:9000/v1/chat/completions';
+  const originalCall = vm.runInContext('callLlm', sandbox);
+  let finishProbe;
+  let probes = 0;
+  sandbox.callLlm = () => {
+    probes++;
+    return new Promise((resolve) => { finishProbe = resolve; });
+  };
+  const pending = vm.runInContext('testLlm()', sandbox);
+  await until(() => probes === 1, '探测已开始');
+  await vm.runInContext('testLlm()', sandbox);
+  ok(testButton.disabled && probes === 1, '测试进行中禁止重复探测');
+  modelField.value = 'changed-model';
+  modelField.listener.input();
+  ok(testMsg.textContent.includes('配置已修改'), '编辑时立即标出旧测试失效');
+  await vm.runInContext('saveLlm()', sandbox);
+  await until(() => !elements.get('saveLlm').disabled && saveMsg.textContent === '已保存', '测试进行中也能单独保存');
+  finishProbe({ ok: true, content: '来自旧模型的结果' });
+  await pending;
+  ok(!testButton.disabled && testMsg.textContent.includes('请重新测试') && !testMsg.textContent.includes('旧模型'),
+    '旧响应不为新配置报告成功，并恢复测试按钮');
+  ok(saveMsg.textContent === '已保存', '旧测试不覆盖保存反馈');
+
+  sandbox.callLlm = async () => { throw new Error('stub failure'); };
+  await vm.runInContext('testLlm()', sandbox);
+  ok(!testButton.disabled && testMsg.textContent.includes('测试未完成'), '意外失败可重试且有提示');
+  sandbox.callLlm = async () => ({ ok: true, content: '新模型正常' });
+  await vm.runInContext('testLlm()', sandbox);
+  ok(testMsg.textContent.includes('新模型正常') && saveMsg.textContent === '已保存',
+    '新配置重试显示自己的结果，保存反馈不变');
+  modelField.value = 'another-change';
+  modelField.listener.input();
+  ok(testMsg.textContent.includes('请重新测试'), '测试完成后再编辑同样使旧结果失效');
+  sandbox.callLlm = originalCall;
 
   // 6) 并发添加两个域名必须都落库(v1.1.5): 权限回调与 storage 回调都是异步的, 同一 tick
   //    发起两次添加时, 后写入若用闭包里的旧清单就会覆盖前者(实测 sub.example.com +
