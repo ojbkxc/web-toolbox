@@ -75,6 +75,10 @@ assert((html.match(/<div[^>]*id="pg\w+"[^>]*role="tabpanel"/g) || []).length ===
 assert(/<button[^>]*aria-selected="true"[^>]*data-tab="rec"/.test(html), 'a29. 默认 tab(录制页) aria-selected=true 在');
 assert(src.includes('x.setAttribute("aria-selected", "false")') && src.includes('t.setAttribute("aria-selected", "true")'), 'a30. tab 切换 JS 同步 aria-selected 在');
 
+const tabButtons = [...html.matchAll(/<button[^>]*role="tab"[^>]*>/g)].map(([tag]) => tag);
+assert(tabButtons.length === 5 && tabButtons.every(tag =>
+  tag.includes('aria-selected="true"') ? tag.includes('tabindex="0"') : tag.includes('tabindex="-1"')),
+'a38b. 首次打开侧栏 Tab 键只停在活动页签');
 // --- skillSel 下拉框(v1.0.48) ---
 // optgroup label 分组 + option 文案自描述("name — description"), label 是纯文字相邻
 // —— select 原生控件读屏可达, optgroup/option 文案即播报内容, 无需额外 aria。
@@ -146,6 +150,7 @@ assert(src.includes('ann.textContent = `已选中 ${sel.method}'), 'a51. select(
   const key = (el, k) => el.onkeydown({ key: k, preventDefault() {}, currentTarget: el });
   assert(typeof tabs[0].onkeydown === 'function', 'a41. tab onkeydown 已挂(vm 顶层执行)');
   key(tabs[0], 'ArrowRight');
+  assert(tabs.map(t => t.tabindex).join(',') === '-1,0,-1', 'a42b. 左右切换时唯一 Tab 停留点同步');
   assert(tabs[1]['aria-selected'] === 'true' && tabs[1].focused && tabs[0]['aria-selected'] === 'false', 'a42. ArrowRight 切 exp+聚焦+rec 退选');
   key(tabs[1], 'Home');
   assert(tabs[0]['aria-selected'] === 'true' && tabs[0].focused, 'a43. Home 跳首并聚焦');
@@ -158,6 +163,9 @@ assert(src.includes('ann.textContent = `已选中 ${sel.method}'), 'a51. select(
   const sel = tabs[2]['aria-selected'];
   key(tabs[2], 'a');
   assert(sel === tabs[2]['aria-selected'], 'a47. 非方向键不切 tab(不拦截)');
+  tabs[1].onclick();
+  assert(tabs[1]['aria-selected'] === 'true' && tabs.map(t => t.tabindex).join(',') === '-1,0,-1',
+    'a47b. 点击页签同样更新唯一 Tab 停留点');
 }
 
 // --- 行为级: 列表条目 Tab 停留点端到端(v1.0.60) ---

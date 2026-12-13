@@ -25,7 +25,10 @@ function withDomainLock(fn) {
 async function refresh() {
   domains = await getDomains();
   render();
+}
 
+async function loadLlmForm() {
+  // Domain-list updates must not replace separate, unsaved API form edits.
   const cfg = await getLlmConfig();
   $llmUrl.value = cfg.url;
   $llmModel.value = cfg.model;
@@ -324,4 +327,5 @@ document.getElementById("saveBridge").onclick = saveBridgeConfig;
 document.getElementById("connectBridge").onclick = testBridge;
 
 refresh();
+loadLlmForm().catch(() => setMsg("无法读取已保存的 API 配置", "err"));
 loadBridgeConfig();

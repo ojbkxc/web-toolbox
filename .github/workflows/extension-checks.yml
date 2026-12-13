@@ -33,4 +33,5 @@ jobs:
         run: |
           node test/check_ui_wiring.js
           node test/check_aria.js
+          node test/check_options_page.js
           node test/scan_conflicts.js

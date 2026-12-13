@@ -56,6 +56,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await vm.runInContext('refresh()', sandbox);
   await until(() => createdEls.some((e) => e.tag === 'li' && e.innerHTML.includes('还没有配置域名')), '空态指引');
   ok(createdEls.some((e) => e.tag === 'li' && e.innerHTML.includes('还没有配置域名')), '空态指引');
+  // Domain re-render must not replace API fields the user has not saved yet.
+  await until(() => elements.get('llmModel').value !== '', 'API 表单首次载入');
+  const prefsBefore = storageData.get('toolbox.llm');
+  const apiDraft = { llmUrl: 'https://draft.example.test/v1', llmModel: 'draft-model', llmKey: 'draft-key' };
+  for (const [id, draft] of Object.entries(apiDraft)) elements.get(id).value = draft;
+  await vm.runInContext('refresh()', sandbox);
+  ok(Object.entries(apiDraft).every(([id, draft]) => elements.get(id).value === draft), '重新渲染域名列表保留全部未保存 API 字段');
+  ok(storageData.get('toolbox.llm') === prefsBefore, '刷新不会保存 API 草稿');
+  await vm.runInContext('loadLlmForm()', sandbox);
+
   const domainsNow = () => (storageData.get('toolbox.domains') || []);
   const hostRendered = (h) => createdEls.filter((e) => e.tag === 'li')
     .map((e) => e.innerHTML).join('|').includes('<span class="host">' + h);

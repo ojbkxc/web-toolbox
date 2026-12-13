@@ -60,10 +60,15 @@ function setState(st) {
 // (role=tab 的选中态语义由 aria-selected 承载, 不是 CSS 类)。
 // 切 tab 统一走 activate(t): onclick / 箭头键盘都进同一函数, 单源。
 function activate(t) {
-  document.querySelectorAll(".tab").forEach((x) => { x.classList.remove("active"); x.setAttribute("aria-selected", "false"); });
+  document.querySelectorAll(".tab").forEach((x) => {
+    x.classList.remove("active");
+    x.setAttribute("aria-selected", "false");
+    x.setAttribute("tabindex", "-1");
+  });
   document.querySelectorAll(".page").forEach((x) => x.classList.remove("active"));
   t.classList.add("active");
   t.setAttribute("aria-selected", "true");
+  t.setAttribute("tabindex", "0");
   $("pg" + t.dataset.tab[0].toUpperCase() + t.dataset.tab.slice(1)).classList.add("active");
   if (t.dataset.tab === "ck") loadCookiesForActiveTab();
   if (t.dataset.tab === "log") { loadConsoleLog(); startLogPolling(); } else { stopLogPolling(); }
@@ -73,8 +78,7 @@ document.querySelectorAll(".tab").forEach((t) => {
   // WAI-ARIA tabs pattern 键盘契约: 左右箭头在 tab 间移动并激活(自动激活模式——
   // 面板内容轻量无需"焦点移动+单独确认"两步), Home/End 跳首尾; 循环(末端右箭头回首)。
   // 读屏用户在 tablist 内默认用箭头导航, 只有 onclick 时方向键无响应是 pattern 违约。
-  // roving tabindex 无需管理: 三 tab 都是原生 button(天然可聚焦), 无多余 Tab 停留点,
-  // 箭头移动后 focus() 已把焦点送到目标 tab——roving 的"单一 Tab 停留点"目标天然满足。
+  // Tab 键只停在活动页签；方向键先激活目标，再送焦点。
   t.onkeydown = (ev) => {
     const tabs = Array.from(document.querySelectorAll(".tab"));
     const i = tabs.indexOf(ev.currentTarget);
@@ -85,8 +89,8 @@ document.querySelectorAll(".tab").forEach((t) => {
     else if (ev.key === "End") j = tabs.length - 1;
     if (j < 0) return;
     ev.preventDefault();
-    tabs[j].focus();
     activate(tabs[j]);
+    tabs[j].focus();
   };
 });
 

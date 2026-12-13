@@ -137,11 +137,11 @@
   <div class="tabs" role="tablist" aria-label="工具箱页面">
     <!-- aria-controls 单向关联(tab→面板): tabpanel 用静态 aria-label 命名而非 aria-labelledby 指回 tab ——
          tab 文案含计数徽章("录制 12"), labelledby 会把数字读进页面名; arrow 键盘契约见 JS keydown -->
-    <button class="tab active" role="tab" aria-selected="true" aria-controls="pgRec" data-tab="rec">录制<span class="n" id="tabRecN"></span></button>
-    <button class="tab" role="tab" aria-selected="false" aria-controls="pgExp" data-tab="exp">导出</button>
-    <button class="tab" role="tab" aria-selected="false" aria-controls="pgCk" data-tab="ck">Cookie<span class="n" id="ckCount">0</span></button>
-    <button class="tab" role="tab" aria-selected="false" aria-controls="pgLog" data-tab="log">控制台<span class="n" id="logCount"></span></button>
-    <button class="tab" role="tab" aria-selected="false" aria-controls="pgPage" data-tab="page">页面</button>
+    <button class="tab active" role="tab" aria-selected="true" tabindex="0" aria-controls="pgRec" data-tab="rec">录制<span class="n" id="tabRecN"></span></button>
+    <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="pgExp" data-tab="exp">导出</button>
+    <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="pgCk" data-tab="ck">Cookie<span class="n" id="ckCount">0</span></button>
+    <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="pgLog" data-tab="log">控制台<span class="n" id="logCount"></span></button>
+    <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="pgPage" data-tab="page">页面</button>
   </div>
 
   <div class="pages">
