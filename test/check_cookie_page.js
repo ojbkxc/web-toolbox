@@ -103,7 +103,8 @@ const ok = (cond, msg) => { if (cond) { pass++; console.log('  OK ' + msg); } el
   elements.get('search').value = '';
   createdEls.length = 0;
   vm.runInContext('renderCookie()', sandbox);
-  ok(createdEls.some((e) => e.innerHTML.includes('d93025') && e.innerHTML.includes('>H<')), 'httpOnly 标红 H: ' + createdEls.map((e) => e.innerHTML).filter(Boolean).join(' | ').slice(0, 100));
+  const marked = createdEls.filter((e) => e.innerHTML.includes('var(--ui-error)') && e.innerHTML.includes('>H<'));
+  ok(marked.length === 1 && marked[0].innerHTML.includes('>hx<'), 'httpOnly uses the shared error-color marker only on the protected row');
 
   // 5) state/curl 导出内容(此时 cookies = tok + 补的 httpOnly hx)
   const state = vm.runInContext('JSON.stringify(buildState())', sandbox);

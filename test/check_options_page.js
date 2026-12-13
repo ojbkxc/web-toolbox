@@ -12,9 +12,9 @@ const all = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)]
   .map((m) => m[1]).map((p) => path.resolve(ROOT + '/options', p));
 const elements = new Map();
 const mkEl = (id) => { if (elements.has(id)) return elements.get(id);
-  const el = { id, style: {}, dataset: {}, children: [], value: '', textContent: '', innerHTML: '', className: '', checked: true, disabled: false, placeholder: '',
-    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } }, addEventListener() {}, setAttribute(k, v) { this[k === "aria-label" ? "ariaLabel" : k] = v; }, appendChild() { }, insertBefore() {},
-    querySelector() { return mkEl(id + '_q'); }, querySelectorAll() { return []; }, focus() {}, setSelectionRange() {}, onclick: null };
+  const el = { id, style: {}, dataset: {}, children: [], value: '', textContent: '', innerHTML: '', className: '', checked: true, disabled: false, focused: false, listener: {}, placeholder: '',
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } }, addEventListener(type, fn) { this.listener[type] = fn; }, setAttribute(k, v) { this[k === "aria-label" ? "ariaLabel" : k] = v; }, appendChild() { }, insertBefore() {},
+    querySelector() { return mkEl(id + '_q'); }, querySelectorAll() { return []; }, focus() { this.focused = true; }, setSelectionRange() {}, onclick: null };
   elements.set(id, el); return el; };
 const createdEls = [];
 const documentObj = { getElementById: (id) => mkEl(id), createElement: (t) => { const el = mkEl('el_' + createdEls.length); el.tag = t; createdEls.push(el); return el; }, createDocumentFragment: () => mkEl('f'), querySelectorAll: () => [], body: mkEl('body') };
@@ -194,6 +194,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   vm.runInContext('saveLlm()', sandbox);
   await until(() => lastRequest && lastRequest.includes('http://127.0.0.1/*') && (storageData.get('toolbox.llm') || {}).url && storageData.get('toolbox.llm').url.includes('8787'), '本地代理授权申请与落库');
   ok(lastRequest && lastRequest.includes('http://127.0.0.1/*'), '本地代理授权申请: ' + JSON.stringify(lastRequest));
+  await until(() => !elements.get('saveLlm').disabled, '本地代理保存完成');
   const llm2 = storageData.get('toolbox.llm');
   ok(llm2 && llm2.url.includes('8787'), 'LLM 配置已存: ' + llm2.url);
 
@@ -202,9 +203,52 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   //     request 依旧发起但用户无感 —— 断言改为"保存成功且配置落库"。
   lastRequest = null;
   vm.runInContext('saveLlm()', sandbox);
-  await until(() => lastRequest !== null && elements.get('llmMsg').textContent === '已保存', '已授权主机 request+提示');
+  await until(() => lastRequest !== null && !elements.get('saveLlm').disabled && elements.get('llmMsg').textContent === '已保存', '已授权主机 request+提示');
   ok(lastRequest !== null, '已授权主机直接保存(request 幂等回调, 无弹窗)');
   ok(elements.get('llmMsg').textContent === '已保存', '再次保存提示');
+
+  // 5d2. The form shows unsaved edits and can revert without writes or permission requests.
+  const saved = storageData.get('toolbox.llm');
+  const restore = elements.get('restoreLlm');
+  const modelField = elements.get('llmModel');
+  lastRequest = null;
+  modelField.value = 'not-yet-saved';
+  modelField.listener.input();
+  ok(!restore.disabled && elements.get('llmDraftStatus').textContent.includes('未保存'), '修改模型后显示未保存并可恢复');
+  restore.onclick();
+  ok(restore.disabled && modelField.value === saved.model && elements.get('llmUrl').focused,
+    '恢复已保存值并把焦点放回 API 地址');
+  ok(lastRequest === null && storageData.get('toolbox.llm') === saved, '恢复不写存储也不申请权限');
+
+  // A permission dialog may be open while fields change. Only the original, reviewed snapshot is saved.
+  const request = chromeStub.permissions.request;
+  let decidePermission;
+  chromeStub.permissions.request = (_, cb) => { decidePermission = cb; };
+  elements.get('llmUrl').value = 'https://approved.example.test/v1';
+  modelField.value = 'approved-model';
+  vm.runInContext('saveLlm()', sandbox);
+  ok(typeof decidePermission === 'function' && restore.disabled, '授权未返回时禁用恢复');
+  elements.get('llmUrl').value = 'https://draft.example.test/v1';
+  modelField.value = 'draft-model';
+  decidePermission(true);
+  await until(() => !elements.get('saveLlm').disabled, '配置保存完成');
+  ok(storageData.get('toolbox.llm').url === 'https://approved.example.test/v1' &&
+    storageData.get('toolbox.llm').model === 'approved-model', '仅保存申请授权时的配置快照');
+  ok(elements.get('llmUrl').value === 'https://draft.example.test/v1' &&
+    modelField.value === 'draft-model' && !restore.disabled, '并行的新草稿继续保留');
+  chromeStub.permissions.request = request;
+
+  // Storage errors cannot mark a draft as saved.
+  const originalStorageSet = chromeStub.storage.local.set;
+  chromeStub.storage.local.set = (_, cb) => {
+    chromeStub.runtime.lastError = { message: 'simulated storage failure' };
+    try { cb(); } finally { delete chromeStub.runtime.lastError; }
+  };
+  await vm.runInContext('saveLlm()', sandbox);
+  await until(() => !elements.get('saveLlm').disabled, '配置保存失败返回');
+  ok(!restore.disabled && elements.get('llmMsg').textContent.includes('保存失败') &&
+    storageData.get('toolbox.llm').model === 'approved-model', '存储失败仍保留可恢复草稿');
+  chromeStub.storage.local.set = originalStorageSet;
 
   // 5e. 测试连接(v1.0.14): 测的是「输入框当前值」而非 storage 旧配置 ——
   //     callLlm 的 fetch 走 urlOverride。stub fetch 抓 URL 断言。

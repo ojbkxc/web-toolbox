@@ -160,10 +160,13 @@ async function getLlmConfig() {
 }
 
 async function setLlmConfig(cfg) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     chrome.storage.local.set({
       [KEY_LLM]: { url: cfg.url || "", model: cfg.model || "", api_key: cfg.api_key || "" },
-    }, () => resolve(true));
+    }, () => {
+      if (chrome.runtime?.lastError) reject(new Error("Unable to save API settings"));
+      else resolve(true);
+    });
   });
 }
 

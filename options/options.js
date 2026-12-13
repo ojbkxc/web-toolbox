@@ -7,6 +7,12 @@ const $llmUrl = document.getElementById("llmUrl");
 const $llmModel = document.getElementById("llmModel");
 const $llmKey = document.getElementById("llmKey");
 const $llmMsg = document.getElementById("llmMsg");
+const $llmDraftStatus = document.getElementById("llmDraftStatus");
+const $restoreLlm = document.getElementById("restoreLlm");
+const $saveLlm = document.getElementById("saveLlm");
+const llmFields = { url: $llmUrl, model: $llmModel, api_key: $llmKey };
+let savedLlm = null;
+let llmSavePending = false;
 
 let domains = [];
 
@@ -27,12 +33,35 @@ async function refresh() {
   render();
 }
 
+function readLlmDraft() {
+  return Object.fromEntries(Object.entries(llmFields).map(([key, field]) => [key, field.value]));
+}
+
+function updateLlmDraftState() {
+  const dirty = savedLlm !== null &&
+    Object.entries(llmFields).some(([key, field]) => field.value !== savedLlm[key]);
+  $restoreLlm.disabled = llmSavePending || !dirty;
+  $saveLlm.disabled = llmSavePending;
+  $llmDraftStatus.textContent = dirty ? "有未保存的改动" : "";
+}
+
 async function loadLlmForm() {
   // Domain-list updates must not replace separate, unsaved API form edits.
+  const before = readLlmDraft();
   const cfg = await getLlmConfig();
-  $llmUrl.value = cfg.url;
-  $llmModel.value = cfg.model;
-  $llmKey.value = cfg.api_key;
+  savedLlm = cfg;
+  for (const [key, field] of Object.entries(llmFields)) {
+    if (field.value === before[key]) field.value = cfg[key];
+  }
+  updateLlmDraftState();
+}
+
+function restoreLlmDraft() {
+  if (!savedLlm || llmSavePending) return;
+  for (const [key, field] of Object.entries(llmFields)) field.value = savedLlm[key];
+  updateLlmDraftState();
+  setMsg("已恢复上次保存的配置", "ok");
+  $llmUrl.focus();
 }
 
 function render() {
@@ -194,7 +223,14 @@ function editDomain(d) {
 // 静默 granted=false(权限框根本不弹)。已授权主机 Chrome 直接回调 granted=true
 // 不弹窗, 所以无需先 containsOrigin 查一遍(那正是垫 await 的根源)。
 function saveLlm() {
-  const url = $llmUrl.value.trim();
+  if (llmSavePending) return;
+  const draft = readLlmDraft();
+  const config = {
+    url: draft.url.trim(),
+    model: draft.model.trim() || "qwen3.7-plus",
+    api_key: draft.api_key.trim(),
+  };
+  const { url } = config;
   if (url) {
     try {
       const u = new URL(url);
@@ -206,24 +242,43 @@ function saveLlm() {
   }
   let host = "";
   try { host = new URL(url).hostname; } catch { /* 留空则不授权 */ }
-  if (!host) return doSaveLlm();
+  llmSavePending = true;
+  updateLlmDraftState();
+  if (!host) return doSaveLlm(config, draft);
 
-  chrome.permissions.request({ origins: [`http://${host}/*`, `https://${host}/*`] }, (granted) => {
-    if (!granted) {
-      setMsg("未授权该主机,AI 功能将无法调用", "err");
-      return;
-    }
-    doSaveLlm();
-  });
+  try {
+    chrome.permissions.request({ origins: [`http://${host}/*`, `https://${host}/*`] }, (granted) => {
+      const failed = chrome.runtime.lastError;
+      if (failed || !granted) {
+        llmSavePending = false;
+        updateLlmDraftState();
+        setMsg("未授权该主机,AI 功能将无法调用", "err");
+        return;
+      }
+      // Save only the same snapshot the user approved, even if the form has since changed.
+      void doSaveLlm(config, draft);
+    });
+  } catch {
+    llmSavePending = false;
+    updateLlmDraftState();
+    setMsg("无法请求主机授权；未保存的改动已保留", "err");
+  }
 }
 
-async function doSaveLlm() {
-  await setLlmConfig({
-    url: $llmUrl.value.trim(),
-    model: $llmModel.value.trim() || "qwen3.7-plus",
-    api_key: $llmKey.value.trim(), // 可空
-  });
-  setMsg("已保存", "ok");
+async function doSaveLlm(config, draft) {
+  try {
+    await setLlmConfig(config);
+    savedLlm = config;
+    for (const [key, field] of Object.entries(llmFields)) {
+      if (field.value === draft[key]) field.value = config[key];
+    }
+    setMsg("已保存", "ok");
+  } catch {
+    setMsg("保存失败；未保存的改动已保留", "err");
+  } finally {
+    llmSavePending = false;
+    updateLlmDraftState();
+  }
 }
 
 async function testLlm() {
@@ -321,7 +376,9 @@ async function testBridge() {
 // ---------- 事件 ----------
 $add.onclick = addDomain;
 $input.addEventListener("keydown", (e) => { if (e.key === "Enter") addDomain(); });
-document.getElementById("saveLlm").onclick = saveLlm;
+$saveLlm.onclick = saveLlm;
+$restoreLlm.onclick = restoreLlmDraft;
+for (const field of Object.values(llmFields)) field.addEventListener("input", updateLlmDraftState);
 document.getElementById("testLlm").onclick = testLlm;
 document.getElementById("saveBridge").onclick = saveBridgeConfig;
 document.getElementById("connectBridge").onclick = testBridge;
