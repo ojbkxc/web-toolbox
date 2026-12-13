@@ -219,6 +219,12 @@ assert(src.includes('ann.textContent = `已选中 ${sel.method}'), 'a51. select(
   const cb0 = d0.children[0];
   assert(cb0.type === 'checkbox' && cb0.tabindex !== '-1', 'a58. checkbox 可聚焦保留(v1.0.42 取舍: 未移出 Tab 序)');
   assert((cb0.ariaLabel || '').includes('标为登录前置'), 'a59. 普通模式 checkbox aria-label=前置标记');
+  for (const key of [' ', 'Enter']) {
+    let prevented = false;
+    d0.onkeydown({ key, target: cb0, currentTarget: d0, preventDefault() { prevented = true; } });
+    assert(!prevented && vm.runInContext('selectedId', sb) === before,
+      'a59b. 复选框按键由浏览器处理，不激活父行 ' + JSON.stringify(key));
+  }
   cb0.onclick({ stopPropagation() {} });
   assert(vm.runInContext('selectedId', sb) === 1, 'a60. checkbox onclick 不冒泡成选条目(selectedId 保持 1)');
   vm.runInContext('togglePickMode()', sb);

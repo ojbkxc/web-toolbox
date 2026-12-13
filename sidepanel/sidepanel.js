@@ -390,7 +390,12 @@ function renderList() {
     div.setAttribute("role", "button");
     div.setAttribute("tabindex", "0");
     div.setAttribute("aria-label", `${e.method} ${shortPath(e)} 状态 ${e.status}`);
-    div.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); select(e.id); } };
+    div.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") {
+      // 让复选框自己处理空格，避免父行抢走默认勾选动作。
+      if (ev.target !== ev.currentTarget) return;
+      ev.preventDefault();
+      select(e.id);
+    } };
     // 勾选模式: checkbox = 选条目进导出集; 普通模式: checkbox = 登录前置标记
     // Tab 序: 条目(tabindex=0)与 checkbox 各占一个 Tab 停留点 → 键盘过一条要按两次。
     // checkbox 本是鼠标批操作件, 键盘选条目走条目自身(Enter/Space)——把它移出 Tab 序
